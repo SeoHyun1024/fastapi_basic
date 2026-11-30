@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>About ME</title>
+</head>
+<body>
+    <h2>이것은 서현이 메모 앱의 소개 페이지입니다.</h2>
+    <ul>
+    {% for todo in todos %}
+        <li>{{ todo.task }} (중요도 {{ todo.priority }}) {% if todo.done %}✅{% endif %}</li>
+    {% endfor %}
+    </ul>
+</body>
+</html>
