@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>회원관리 v2 동작원리</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --ink: #0f172a;
+    --sub: #64748b;
+    --line: #e2e8f0;
+    --blue: #2563eb;  --blue-bg: #eff6ff;  --blue-bd: #bfdbfe;
+    --purple: #7c3aed; --purple-bg: #f5f3ff; --purple-bd: #ddd6fe;
+    --indigo: #4f46e5; --indigo-bg: #eef2ff; --indigo-bd: #c7d2fe;
+    --mono: "D2Coding", "JetBrains Mono", "Consolas", "Malgun Gothic", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--mono); }
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 32px 16px 48px; }
+  h1 { font-size: 22px; margin: 0 0 6px; letter-spacing: -0.3px; }
+  .lead { color: var(--sub); font-size: 13px; margin: 0 0 20px; }
+  .lead b { color: var(--ink); }
+  svg { width: 100%; height: auto; display: block; }
+  svg text { font-family: var(--mono); }
+  h2 { font-size: 17px; margin: 40px 0 14px; }
+  .flows { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 860px) { .flows { grid-template-columns: 1fr; } }
+  .flow { border: 1px solid var(--line); border-radius: 10px; padding: 18px 18px 8px; }
+  .flow h3 { margin: 0 0 14px; font-size: 14px; }
+  .flow h3 code { background: #f1f5f9; padding: 2px 8px; border-radius: 4px; }
+  ol { list-style: none; margin: 0; padding: 0; counter-reset: s; }
+  li { counter-increment: s; display: grid; grid-template-columns: 26px 30px 1fr; gap: 8px; align-items: start; padding: 8px 0; border-top: 1px dashed var(--line); font-size: 12.5px; line-height: 1.55; }
+  li:first-child { border-top: 0; }
+  li::before { content: counter(s); width: 22px; height: 22px; border-radius: 50%; background: var(--ink); color: #fff; font-size: 11px; display: grid; place-items: center; }
+  .tag { font-size: 11px; font-weight: 700; text-align: center; border-radius: 4px; padding: 2px 0; }
+  .C { color: var(--blue); background: var(--blue-bg); border: 1px solid var(--blue-bd); }
+  .M { color: var(--purple); background: var(--purple-bg); border: 1px solid var(--purple-bd); }
+  .V { color: var(--indigo); background: var(--indigo-bg); border: 1px solid var(--indigo-bd); }
+  .N { color: var(--sub); background: #f8fafc; border: 1px solid var(--line); }
+  li code { color: var(--ink); font-weight: 700; }
+  li .err { color: #be123c; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>회원관리 v2 · 동작원리</h1>
+  <p class="lead"><b>Controller</b>(routers)가 요청을 받고 → <b>Model</b>(services·crud)이 규칙과 데이터를 처리하고 → <b>View</b>(templates·JSON)가 응답 형태를 만든다. DB 연결은 <b>Depends(get_db)</b>로 요청마다 1개 주입된다.</p>
+
+<svg viewBox="0 0 1320 910" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="회원관리 v2 MVC 계층 구조도">
+  <defs>
+    <marker id="a-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker>
+    <marker id="a-indigo" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#4f46e5"/></marker>
+    <marker id="a-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7c3aed"/></marker>
+  </defs>
+
+  <!-- ============ ROW 1 : 클라이언트 / main.py ============ -->
+  <rect x="20" y="30" width="260" height="70" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="150" y="60" text-anchor="middle" font-size="15" font-weight="700" fill="#0f172a">브라우저</text>
+  <text x="150" y="82" text-anchor="middle" font-size="11.5" fill="#64748b">HTML &lt;form&gt; · GET / POST</text>
+
+  <rect x="350" y="30" width="620" height="70" rx="10" fill="#0f172a"/>
+  <text x="660" y="60" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">main.py · app = FastAPI()</text>
+  <text x="660" y="82" text-anchor="middle" font-size="11.5" fill="#cbd5e1">lifespan → init_db()   ·   include_router(api_users / pages)</text>
+
+  <rect x="1040" y="30" width="260" height="70" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="1170" y="60" text-anchor="middle" font-size="15" font-weight="700" fill="#0f172a">Postman</text>
+  <text x="1170" y="82" text-anchor="middle" font-size="11.5" fill="#64748b">JSON · GET/POST/PUT/DELETE</text>
+
+  <!-- 요청 화살표 -->
+  <line x1="280" y1="65" x2="348" y2="65" stroke="#334155" stroke-width="1.6" marker-end="url(#a-ink)"/>
+  <text x="314" y="56" text-anchor="middle" font-size="10.5" fill="#334155">요청</text>
+  <line x1="1040" y1="65" x2="972" y2="65" stroke="#334155" stroke-width="1.6" marker-end="url(#a-ink)"/>
+  <text x="1006" y="56" text-anchor="middle" font-size="10.5" fill="#334155">요청</text>
+
+  <!-- ============ CONTROLLER ============ -->
+  <rect x="350" y="150" width="620" height="220" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6"/>
+  <text x="368" y="174" font-size="13" font-weight="700" fill="#2563eb" letter-spacing="1.5">CONTROLLER</text>
+  <text x="525" y="174" font-size="11.5" fill="#2563eb">app/routers/</text>
+
+  <!-- main → routers -->
+  <line x1="509" y1="100" x2="509" y2="148" stroke="#334155" stroke-width="1.6" marker-end="url(#a-ink)"/>
+  <line x1="811" y1="100" x2="811" y2="148" stroke="#334155" stroke-width="1.6" marker-end="url(#a-ink)"/>
+
+  <rect x="364" y="186" width="290" height="168" rx="8" fill="#ffffff" stroke="#bfdbfe"/>
+  <text x="380" y="210" font-size="13.5" font-weight="700" fill="#0f172a">pages.py <tspan fill="#2563eb" font-size="11">· 화면용</tspan></text>
+  <text x="380" y="234" font-size="11.5" fill="#334155">APIRouter(include_in_schema=False)</text>
+  <text x="380" y="256" font-size="11.5" fill="#334155">GET  /  ·  /signup  ·  /users/{id}</text>
+  <text x="380" y="278" font-size="11.5" fill="#334155">POST /signup · …/password · …/delete</text>
+  <text x="380" y="300" font-size="11.5" fill="#334155">Form(...) → 모델 직접 생성 → 검증</text>
+  <text x="380" y="322" font-size="11.5" fill="#334155">성공 → 303 Redirect (PRG)</text>
+  <text x="380" y="342" font-size="11" fill="#64748b">에러 → 같은 화면 + error 메시지</text>
+
+  <rect x="666" y="186" width="290" height="168" rx="8" fill="#ffffff" stroke="#bfdbfe"/>
+  <text x="682" y="210" font-size="13.5" font-weight="700" fill="#0f172a">api_users.py <tspan fill="#2563eb" font-size="11">· JSON API</tspan></text>
+  <text x="682" y="234" font-size="11.5" fill="#334155">APIRouter(prefix="/api/users")</text>
+  <text x="682" y="256" font-size="11.5" fill="#334155">POST "" · GET "" · GET /{id}</text>
+  <text x="682" y="278" font-size="11.5" fill="#334155">PUT /{id}/password · DELETE /{id}</text>
+  <text x="682" y="300" font-size="11.5" fill="#334155">JSON 바디 자동 검증 → 실패 422</text>
+  <text x="682" y="322" font-size="11.5" fill="#334155">summary · tags → /docs 문서화</text>
+  <text x="682" y="342" font-size="11" fill="#64748b">에러 → HTTPException 그대로 응답</text>
+
+  <!-- ============ VIEW (HTML) ============ -->
+  <rect x="20" y="150" width="260" height="220" rx="12" fill="#eef2ff" stroke="#4f46e5" stroke-width="1.6"/>
+  <text x="36" y="174" font-size="13" font-weight="700" fill="#4f46e5" letter-spacing="1.5">VIEW</text>
+  <text x="86" y="174" font-size="11.5" fill="#4f46e5">templates/ (Jinja2)</text>
+  <g font-size="11.5">
+    <rect x="34" y="188" width="232" height="34" rx="6" fill="#fff" stroke="#c7d2fe"/>
+    <text x="46" y="210" fill="#0f172a" font-weight="700">base.html</text><text x="254" y="210" text-anchor="end" fill="#64748b">레이아웃·msg/error</text>
+    <rect x="34" y="228" width="232" height="34" rx="6" fill="#fff" stroke="#c7d2fe"/>
+    <text x="46" y="250" fill="#0f172a" font-weight="700">index.html</text><text x="254" y="250" text-anchor="end" fill="#64748b">users, msg</text>
+    <rect x="34" y="268" width="232" height="34" rx="6" fill="#fff" stroke="#c7d2fe"/>
+    <text x="46" y="290" fill="#0f172a" font-weight="700">signup.html</text><text x="254" y="290" text-anchor="end" fill="#64748b">error, form</text>
+    <rect x="34" y="308" width="232" height="34" rx="6" fill="#fff" stroke="#c7d2fe"/>
+    <text x="46" y="330" fill="#0f172a" font-weight="700">detail.html</text><text x="254" y="330" text-anchor="end" fill="#64748b">user, msg, error</text>
+  </g>
+  <text x="150" y="361" text-anchor="middle" font-size="10.5" fill="#4f46e5">{% extends "base.html" %}</text>
+
+  <!-- ============ VIEW (JSON) ============ -->
+  <rect x="1040" y="150" width="260" height="220" rx="12" fill="#eef2ff" stroke="#4f46e5" stroke-width="1.6"/>
+  <text x="1056" y="174" font-size="13" font-weight="700" fill="#4f46e5" letter-spacing="1.5">VIEW</text>
+  <text x="1106" y="174" font-size="11.5" fill="#4f46e5">JSON (response_model)</text>
+  <g font-size="11.5">
+    <rect x="1054" y="188" width="232" height="34" rx="6" fill="#fff" stroke="#c7d2fe"/>
+    <text x="1066" y="210" fill="#0f172a" font-weight="700">UserOut</text><text x="1274" y="210" text-anchor="end" fill="#64748b">password 자동 제거</text>
+    <rect x="1054" y="228" width="232" height="34" rx="6" fill="#fff" stroke="#c7d2fe"/>
+    <text x="1066" y="250" fill="#0f172a" font-weight="700">List[UserOut]</text><text x="1274" y="250" text-anchor="end" fill="#64748b">목록</text>
+    <rect x="1054" y="268" width="232" height="34" rx="6" fill="#fff" stroke="#c7d2fe"/>
+    <text x="1066" y="290" fill="#0f172a" font-weight="700">MessageOut</text><text x="1274" y="290" text-anchor="end" fill="#64748b">{"message": …}</text>
+    <rect x="1054" y="308" width="232" height="34" rx="6" fill="#fff" stroke="#c7d2fe"/>
+    <text x="1066" y="330" fill="#0f172a" font-weight="700">HTTPException</text><text x="1274" y="330" text-anchor="end" fill="#64748b">{"detail": …}</text>
+  </g>
+  <text x="1170" y="361" text-anchor="middle" font-size="10.5" fill="#4f46e5">201 · 200 · 4xx 상태 코드와 함께</text>
+
+  <!-- Controller → View -->
+  <line x1="364" y1="270" x2="282" y2="270" stroke="#4f46e5" stroke-width="1.6" marker-end="url(#a-indigo)"/>
+  <text x="323" y="262" text-anchor="middle" font-size="10.5" fill="#4f46e5">render</text>
+  <line x1="956" y1="270" x2="1038" y2="270" stroke="#4f46e5" stroke-width="1.6" marker-end="url(#a-indigo)"/>
+  <text x="997" y="262" text-anchor="middle" font-size="10.5" fill="#4f46e5">return</text>
+
+  <!-- View → Client (응답) -->
+  <line x1="150" y1="150" x2="150" y2="102" stroke="#4f46e5" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#a-indigo)"/>
+  <text x="160" y="131" font-size="10.5" fill="#4f46e5">HTML 응답</text>
+  <line x1="1170" y1="150" x2="1170" y2="102" stroke="#4f46e5" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#a-indigo)"/>
+  <text x="1180" y="131" font-size="10.5" fill="#4f46e5">JSON 응답</text>
+
+  <!-- ============ Controller → Model (DI) ============ -->
+  <line x1="509" y1="354" x2="509" y2="428" stroke="#334155" stroke-width="1.6" marker-end="url(#a-ink)"/>
+  <line x1="700" y1="354" x2="700" y2="428" stroke="#334155" stroke-width="1.6" marker-end="url(#a-ink)"/>
+  <text x="604" y="404" text-anchor="middle" font-size="11" fill="#334155">services.xxx(conn, …)</text>
+  <rect x="762" y="386" width="178" height="28" rx="14" fill="#ffffff" stroke="#7c3aed" stroke-width="1.4"/>
+  <text x="851" y="405" text-anchor="middle" font-size="11.5" font-weight="700" fill="#7c3aed">conn=Depends(get_db)</text>
+
+  <!-- ============ MODEL ============ -->
+  <rect x="350" y="430" width="620" height="350" rx="12" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.6"/>
+  <text x="368" y="454" font-size="13" font-weight="700" fill="#7c3aed" letter-spacing="1.5">MODEL</text>
+  <text x="432" y="454" font-size="11.5" fill="#7c3aed">app/  — 업무 규칙 · 데이터 · DB</text>
+
+  <!-- services -->
+  <rect x="370" y="466" width="430" height="70" rx="8" fill="#ffffff" stroke="#ddd6fe"/>
+  <text x="386" y="489" font-size="13.5" font-weight="700" fill="#0f172a">services.py <tspan fill="#7c3aed" font-size="11">· 업무 규칙</tspan></text>
+  <text x="386" y="509" font-size="11.5" fill="#334155">409 중복 · 404 없음 · 401 비번 틀림 · 400 같은 비번</text>
+  <text x="386" y="527" font-size="11.5" fill="#334155">IntegrityError → conn.rollback() → 409</text>
+
+  <!-- security -->
+  <rect x="830" y="466" width="120" height="70" rx="8" fill="#ffffff" stroke="#ddd6fe"/>
+  <text x="890" y="489" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">security.py</text>
+  <text x="890" y="509" text-anchor="middle" font-size="11" fill="#334155">bcrypt</text>
+  <text x="890" y="527" text-anchor="middle" font-size="11" fill="#334155">hash · verify</text>
+  <line x1="800" y1="501" x2="828" y2="501" stroke="#7c3aed" stroke-width="1.4" marker-end="url(#a-purple)"/>
+
+  <!-- crud -->
+  <rect x="370" y="566" width="430" height="70" rx="8" fill="#ffffff" stroke="#ddd6fe"/>
+  <text x="386" y="589" font-size="13.5" font-weight="700" fill="#0f172a">crud.py <tspan fill="#7c3aed" font-size="11">· SQL만</tspan></text>
+  <text x="386" y="609" font-size="11.5" fill="#334155">INSERT · SELECT · UPDATE · DELETE  (값은 %s)</text>
+  <text x="386" y="627" font-size="11.5" fill="#334155">def get_user(conn, user_id) · 변경 후 commit()</text>
+  <line x1="585" y1="536" x2="585" y2="564" stroke="#7c3aed" stroke-width="1.4" marker-end="url(#a-purple)"/>
+
+  <!-- schemas -->
+  <rect x="830" y="566" width="120" height="70" rx="8" fill="#ffffff" stroke="#ddd6fe"/>
+  <text x="890" y="589" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">schemas.py</text>
+  <text x="890" y="609" text-anchor="middle" font-size="11" fill="#334155">Pydantic</text>
+  <text x="890" y="627" text-anchor="middle" font-size="11" fill="#334155">입력검증·응답형식</text>
+
+  <!-- config -->
+  <rect x="370" y="666" width="150" height="90" rx="8" fill="#ffffff" stroke="#ddd6fe"/>
+  <text x="445" y="694" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">config.py</text>
+  <text x="445" y="718" text-anchor="middle" font-size="11" fill="#334155">os.getenv(</text>
+  <text x="445" y="736" text-anchor="middle" font-size="11" fill="#334155">"DB_HOST", …)</text>
+  <line x1="520" y1="706" x2="558" y2="706" stroke="#7c3aed" stroke-width="1.4" marker-end="url(#a-purple)"/>
+
+  <!-- database -->
+  <rect x="560" y="666" width="390" height="90" rx="8" fill="#ffffff" stroke="#7c3aed" stroke-width="1.3"/>
+  <text x="576" y="689" font-size="13.5" font-weight="700" fill="#0f172a">database.py <tspan fill="#7c3aed" font-size="11">· 연결 관리</tspan></text>
+  <text x="576" y="709" font-size="11.5" fill="#334155">get_connection(with_db=True/False)</text>
+  <text x="576" y="727" font-size="11.5" fill="#334155">get_db(): yield conn → finally close()</text>
+  <text x="576" y="746" font-size="11" fill="#64748b">init_db(): DB·테이블 생성 (서버 시작 시)</text>
+  <line x1="680" y1="636" x2="680" y2="664" stroke="#7c3aed" stroke-width="1.4" marker-end="url(#a-purple)"/>
+  <text x="690" y="655" font-size="10.5" fill="#7c3aed">conn.cursor()</text>
+
+  <!-- DI 점선: database.get_db → Controller -->
+  <path d="M950,700 L1010,700 L1010,400 L942,400" fill="none" stroke="#7c3aed" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#a-purple)"/>
+  <text x="1030" y="560" font-size="10.5" fill="#7c3aed" transform="rotate(-90 1030 560)" text-anchor="middle">요청마다 conn 주입</text>
+
+  <!-- ============ MySQL ============ -->
+  <line x1="755" y1="756" x2="755" y2="818" stroke="#334155" stroke-width="1.6" marker-end="url(#a-ink)"/>
+  <text x="765" y="802" font-size="10.5" fill="#334155">PyMySQL</text>
+  <rect x="350" y="820" width="620" height="76" rx="12" fill="#f8fafc" stroke="#334155" stroke-width="1.4"/>
+  <text x="660" y="848" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">MySQL · fastapi_db.user</text>
+  <text x="660" y="872" text-anchor="middle" font-size="11.5" fill="#334155">id · name · phone(UNIQUE) · password(bcrypt 해시) · created_at · updated_at</text>
+
+  <!-- ============ 좌하단: MVC 매핑 ============ -->
+  <rect x="20" y="430" width="260" height="466" rx="12" fill="#ffffff" stroke="#e2e8f0"/>
+  <text x="36" y="458" font-size="13" font-weight="700" fill="#0f172a">MVC 매핑</text>
+
+  <rect x="36" y="474" width="26" height="22" rx="4" fill="#eff6ff" stroke="#2563eb"/>
+  <text x="49" y="490" text-anchor="middle" font-size="12" font-weight="700" fill="#2563eb">C</text>
+  <text x="72" y="490" font-size="12" font-weight="700" fill="#2563eb">Controller</text>
+  <text x="36" y="514" font-size="11" fill="#334155">routers/pages.py</text>
+  <text x="36" y="531" font-size="11" fill="#334155">routers/api_users.py</text>
+  <text x="36" y="548" font-size="10.5" fill="#64748b">요청 받기 → Model 호출 → View 선택</text>
+
+  <rect x="36" y="570" width="26" height="22" rx="4" fill="#f5f3ff" stroke="#7c3aed"/>
+  <text x="49" y="586" text-anchor="middle" font-size="12" font-weight="700" fill="#7c3aed">M</text>
+  <text x="72" y="586" font-size="12" font-weight="700" fill="#7c3aed">Model</text>
+  <text x="36" y="610" font-size="11" fill="#334155">services · crud · schemas</text>
+  <text x="36" y="627" font-size="11" fill="#334155">security · database · config</text>
+  <text x="36" y="644" font-size="10.5" fill="#64748b">규칙 판단 · 데이터 처리 · DB 접근</text>
+
+  <rect x="36" y="666" width="26" height="22" rx="4" fill="#eef2ff" stroke="#4f46e5"/>
+  <text x="49" y="682" text-anchor="middle" font-size="12" font-weight="700" fill="#4f46e5">V</text>
+  <text x="72" y="682" font-size="12" font-weight="700" fill="#4f46e5">View</text>
+  <text x="36" y="706" font-size="11" fill="#334155">templates/*.html (화면)</text>
+  <text x="36" y="723" font-size="11" fill="#334155">response_model (JSON)</text>
+  <text x="36" y="740" font-size="10.5" fill="#64748b">응답을 어떤 모양으로 보여줄지</text>
+
+  <line x1="36" y1="764" x2="264" y2="764" stroke="#e2e8f0"/>
+  <text x="36" y="786" font-size="11" font-weight="700" fill="#0f172a">화살표</text>
+  <line x1="36" y1="806" x2="76" y2="806" stroke="#334155" stroke-width="1.6" marker-end="url(#a-ink)"/>
+  <text x="86" y="810" font-size="10.5" fill="#334155">요청 · 함수 호출</text>
+  <line x1="36" y1="830" x2="76" y2="830" stroke="#4f46e5" stroke-width="1.6" marker-end="url(#a-indigo)"/>
+  <text x="86" y="834" font-size="10.5" fill="#334155">View 선택 (render/return)</text>
+  <line x1="36" y1="854" x2="76" y2="854" stroke="#4f46e5" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#a-indigo)"/>
+  <text x="86" y="858" font-size="10.5" fill="#334155">클라이언트로 응답</text>
+  <line x1="36" y1="878" x2="76" y2="878" stroke="#7c3aed" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#a-purple)"/>
+  <text x="86" y="882" font-size="10.5" fill="#334155">의존성 주입 (conn)</text>
+
+  <!-- ============ 우하단: get_db 생명주기 ============ -->
+  <rect x="1040" y="430" width="260" height="466" rx="12" fill="#ffffff" stroke="#e2e8f0"/>
+  <text x="1056" y="458" font-size="13" font-weight="700" fill="#0f172a">get_db 생명주기</text>
+  <text x="1056" y="478" font-size="10.5" fill="#64748b">요청 1번 = 연결 1개</text>
+
+  <g font-size="11">
+    <circle cx="1068" cy="508" r="10" fill="#7c3aed"/><text x="1068" y="512" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="700">1</text>
+    <text x="1086" y="506" fill="#0f172a" font-weight="700">요청 도착</text>
+    <text x="1086" y="523" fill="#64748b">FastAPI가 get_db() 실행</text>
+
+    <line x1="1068" y1="518" x2="1068" y2="548" stroke="#ddd6fe" stroke-width="2"/>
+    <circle cx="1068" cy="558" r="10" fill="#7c3aed"/><text x="1068" y="562" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="700">2</text>
+    <text x="1086" y="556" fill="#0f172a" font-weight="700">conn = get_connection()</text>
+    <text x="1086" y="573" fill="#64748b">DB 연결 1개 생성</text>
+
+    <line x1="1068" y1="568" x2="1068" y2="598" stroke="#ddd6fe" stroke-width="2"/>
+    <circle cx="1068" cy="608" r="10" fill="#7c3aed"/><text x="1068" y="612" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="700">3</text>
+    <text x="1086" y="606" fill="#0f172a" font-weight="700">yield conn</text>
+    <text x="1086" y="623" fill="#64748b">여기서 멈추고 라우터 실행</text>
+    <text x="1086" y="640" fill="#64748b">router → services → crud</text>
+    <text x="1086" y="657" fill="#64748b">모두 같은 conn 사용</text>
+
+    <line x1="1068" y1="618" x2="1068" y2="688" stroke="#ddd6fe" stroke-width="2"/>
+    <circle cx="1068" cy="698" r="10" fill="#7c3aed"/><text x="1068" y="702" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="700">4</text>
+    <text x="1086" y="696" fill="#0f172a" font-weight="700">응답 완료</text>
+    <text x="1086" y="713" fill="#64748b">성공 · 404 · 409 · 401 …</text>
+
+    <line x1="1068" y1="708" x2="1068" y2="738" stroke="#ddd6fe" stroke-width="2"/>
+    <circle cx="1068" cy="748" r="10" fill="#7c3aed"/><text x="1068" y="752" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="700">5</text>
+    <text x="1086" y="746" fill="#0f172a" font-weight="700">finally: conn.close()</text>
+    <text x="1086" y="763" fill="#64748b">에러가 나도 반드시 닫힘</text>
+  </g>
+
+  <line x1="1056" y1="790" x2="1284" y2="790" stroke="#e2e8f0"/>
+  <text x="1056" y="812" font-size="11" font-weight="700" fill="#0f172a">v1과 비교</text>
+  <text x="1056" y="834" font-size="10.5" fill="#334155">v1: 함수마다 with get_connection()</text>
+  <text x="1056" y="852" font-size="10.5" fill="#334155">    → 가입 API 1번에 연결 2번</text>
+  <text x="1056" y="874" font-size="10.5" fill="#7c3aed" font-weight="700">v2: Depends(get_db) → 1번</text>
+</svg>
+
+  <h2>회원가입 요청 흐름 — API vs 화면</h2>
+  <div class="flows">
+    <div class="flow">
+      <h3><code>POST /api/users</code>  Postman · JSON</h3>
+      <ol>
+        <li><span class="tag M">M</span><span>JSON 바디 → <code>UserCreate</code> 자동 검증 <span class="err">실패 시 422</span></span></li>
+        <li><span class="tag M">M</span><span><code>get_db()</code> → conn 1개 생성해 주입</span></li>
+        <li><span class="tag C">C</span><span><code>api_signup(user, conn)</code> → <code>services.signup(conn, user)</code></span></li>
+        <li><span class="tag M">M</span><span><code>hash_password()</code> (security) → <code>crud.create_user</code> INSERT → commit → lastrowid<br><span class="err">중복이면 IntegrityError → rollback → 409</span></span></li>
+        <li><span class="tag M">M</span><span><code>crud.get_user(conn, new_id)</code> 같은 conn으로 조회</span></li>
+        <li><span class="tag V">V</span><span><code>response_model=UserOut</code> → password 빠진 JSON, 201</span></li>
+        <li><span class="tag N">DB</span><span><code>get_db</code> finally → <code>conn.close()</code></span></li>
+      </ol>
+    </div>
+    <div class="flow">
+      <h3><code>POST /signup</code>  브라우저 · Form</h3>
+      <ol>
+        <li><span class="tag C">C</span><span><code>page_signup</code> — <code>Form(...)</code>으로 name · phone · password 받기, conn 주입</span></li>
+        <li><span class="tag M">M</span><span><code>UserCreate(...)</code> 직접 생성 <span class="err">→ ValidationError면 signup.html + 400</span></span></li>
+        <li><span class="tag M">M</span><span><code>services.signup(conn, …)</code> → crud INSERT <span class="err">→ 409면 signup.html + 에러, 입력값 유지</span></span></li>
+        <li><span class="tag C">C</span><span><code>RedirectResponse("/?msg=signup", 303)</code> — PRG</span></li>
+        <li><span class="tag N">→</span><span>브라우저가 <code>GET /?msg=signup</code> 재요청 (새 요청 = 새 conn)</span></li>
+        <li><span class="tag C">C</span><span><code>page_index</code> → <code>crud.get_users(conn)</code></span></li>
+        <li><span class="tag V">V</span><span><code>index.html</code> 렌더 — "회원가입이 완료되었습니다."</span></li>
+      </ol>
+    </div>
+  </div>
+</div>
+</body>
+</html>

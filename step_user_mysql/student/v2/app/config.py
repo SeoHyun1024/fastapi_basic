@@ -6,6 +6,12 @@
 #    (PowerShell에서 환경변수 설정 예)  $env:DB_PASSWORD="mypassword"
 # =====================================================================
 import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+# app/.env 파일의 값을 환경변수로 불러오기 (실행 위치와 상관없이 이 파일 옆의 .env를 읽음)
+load_dotenv(Path(__file__).parent / ".env")
 
 # TODO 1-1: 아래 5개 설정을 os.getenv로 작성하세요.
 #   DB_HOST     기본값 "127.0.0.1"
@@ -15,3 +21,9 @@ import os
 #   DB_NAME     기본값 "fastapi_db"
 #
 #   예) DB_HOST = os.getenv("DB_HOST", "127.0.0.1")
+
+DB_HOST = os.getenv("DB_HOST", "127.0.0.1")
+DB_PORT = int(os.getenv("DB_PORT", "3306"))
+DB_USER = os.getenv("DB_USER", "root")
+DB_PASSWORD = os.getenv("DB_PASSWORD", "your_password")
+DB_NAME = os.getenv("DB_NAME", "fastapi_db")

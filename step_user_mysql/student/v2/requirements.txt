@@ -5,3 +5,4 @@ cryptography
 bcrypt
 python-multipart
 jinja2
+python-dotenv
