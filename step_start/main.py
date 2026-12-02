@@ -88,8 +88,15 @@ async def read_root(request: Request):
 #   → 브라우저 화면: {"message": "이것은 마이 메모 앱의 소개 페이지입니다."}
 # HTML 템플릿을 쓰지 않으므로 request 매개변수가 필요 없습니다.
 @app.get('/about')
-async def about():
-    return {"message": "이것은 마이 메모 앱의 소개 페이지입니다."}
+async def about(request : Request):
+    return templates.TemplateResponse(request, 'about.html')
+
+# [과제 2] '/contact' 주소를 새로 만들고,
+#          {"email": "내 이메일", "phone": "010-0000-0000"} 을 돌려주게 해 보세요.
+#          (힌트: STEP 5를 복사해서 주소와 함수 이름, 내용만 바꾸면 됩니다)
+@app.get('/contact')
+async def contact():
+    return {"email": "leesphy0805@gmail.com", "phone": "010-4877-8745"}
 
 
 # ---------------------------------------------------------------------
@@ -124,9 +131,40 @@ async def about():
 #
 # [과제 3] home.html 의 <p> 문장을 바꾸고 브라우저를 새로고침해 보세요.
 #          서버를 다시 켜지 않아도 바뀌나요? 왜 그럴까요?
+#           답 : --reload 때문에 변경이 자동으로 갱신된다
 #
 # [과제 4] (도전) '/about' 을 JSON 대신 HTML 화면으로 보여 주세요.
 #          (힌트: templates 폴더에 about.html 을 만들고 STEP 4 방식을 따라 하기)
 #
 # 
 
+
+# 쿼리 매개변수 사용 예제
+@app.get("/getdata/")
+def read_items(data: str = "funcoding"):   # data의 기본값은 'funcoding'
+    return {"data": data}
+
+
+@app.get("/")
+def read_root():
+    return {"message": "Hello, FastAPI"}
+
+@app.get("/items/{item_id}")
+def read_item(item_id: int):
+    return {"item_id": item_id}
+
+@app.get("/items/")
+def read_items(skip: int = 0, limit: int = 10):
+    return {"skip": skip, "limit": limit}
+
+@app.post("/items/")
+def create_item(item: dict):
+    return {"item": item}
+
+@app.put("/items/{item_id}")
+def update_item(item_id: int, item: dict):
+    return {"item_id": item_id, "updated_item": item}
+
+@app.delete("/items/{item_id}")
+def delete_item(item_id: int):
+    return {"message": f"Item {item_id} has been deleted"}
