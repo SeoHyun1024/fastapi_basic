@@ -7,6 +7,9 @@
 #  ▶ 실행 : (이 폴더에서) python models_example.py      ← uvicorn 아님!
 #  ▶ 확인 : SHOW CREATE TABLE members;  /  SELECT * FROM members;
 # =====================================================================
+import os
+
+from dotenv import load_dotenv
 from datetime import datetime
 
 from sqlalchemy import (
@@ -21,7 +24,8 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Session, declarative_base
 
-DATABASE_URL = "mysql+pymysql://root:비밀번호@localhost:3306/fastapi_db"  # TODO 0: main.py와 같은 URL
+load_dotenv()  # step_orm_basic/.env 를 읽어 환경변수로 등록
+DATABASE_URL = os.getenv("DATABASE_URL")  # TODO 0: main.py와 같은 URL
 engine = create_engine(DATABASE_URL) if DATABASE_URL else None
 Base = declarative_base()
 

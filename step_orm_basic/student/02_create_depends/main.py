@@ -15,6 +15,9 @@
 #  ▶ 확인 : SELECT * FROM users;
 # =====================================================================
 
+import os
+
+from dotenv import load_dotenv
 from fastapi import Depends, FastAPI
 from pydantic import BaseModel
 from sqlalchemy import Column, Integer, String, create_engine
@@ -23,7 +26,8 @@ from sqlalchemy.orm import Session, declarative_base
 # ---------------------------------------------------------------------
 # STEP 1. 실습 01의 DB 연결 / Base / User 모델을 그대로 가져오세요.
 # ---------------------------------------------------------------------
-DATABASE_URL = "mysql+pymysql://root:비밀번호@localhost:3306/fastapi_db"  # TODO 1-1
+load_dotenv()  # step_orm_basic/.env 를 읽어 환경변수로 등록
+DATABASE_URL = os.getenv("DATABASE_URL")  # TODO 1-1
 # TODO 1-2: engine, Base
 engine = create_engine(DATABASE_URL)
 Base = declarative_base()

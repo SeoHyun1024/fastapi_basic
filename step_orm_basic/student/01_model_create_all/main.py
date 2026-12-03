@@ -18,6 +18,9 @@
 #              → id(INT, AUTO_INCREMENT, PK) / username(VARCHAR(50), UNIQUE) / email(VARCHAR(120))
 # =====================================================================
 
+import os
+
+from dotenv import load_dotenv
 from fastapi import FastAPI
 from sqlalchemy import Column, Integer, String, create_engine
 from sqlalchemy.orm import declarative_base
@@ -28,7 +31,8 @@ from sqlalchemy.orm import declarative_base
 # TODO 1-1: DATABASE_URL 작성
 #   형식: "mysql+pymysql://계정:비밀번호@localhost:3306/db_name"
 #          └DB종류┘└드라이버┘
-DATABASE_URL = "mysql+pymysql://root:비밀번호@localhost:3306/fastapi_db"
+load_dotenv()  # step_orm_basic/.env 를 읽어 환경변수로 등록
+DATABASE_URL = os.getenv("DATABASE_URL")
 
 # TODO 1-2: engine = create_engine(DATABASE_URL)
 engine = create_engine(DATABASE_URL)
