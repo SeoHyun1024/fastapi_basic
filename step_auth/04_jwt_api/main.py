@@ -92,7 +92,7 @@ def require_admin(user: dict = Depends(get_current_user)) -> dict:
     # TODO 3: user["role"]이 "admin"이 아니면 HTTPException(403, "Admin only") → 아니면 user 반환
     #   ※ 401 = 누구인지 모름 / 403 = 누구인지 알지만 권한 없음
     if user["role"] != "admin":
-        return HTTPException(403, "Admin only")
+        raise HTTPException(status_code=403, detail="Admin only")
     else:
         return user
 
@@ -105,7 +105,7 @@ def require_admin(user: dict = Depends(get_current_user)) -> dict:
 @app.post("/token")
 def make_token(form: OAuth2PasswordRequestForm = Depends()):
     user = USERS_DB.get(form.username)
-    if not user or not verify_password():
+    if not user or not verify_password(form.password, user["hashed_password"]):
         raise credentials_error("Incorrect username or password")
     token = create_access_token({"sub": user["username"], "role": user["role"]})
 
