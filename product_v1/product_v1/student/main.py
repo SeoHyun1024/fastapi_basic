@@ -41,6 +41,7 @@
 #  ▶ 실행 : uvicorn main:app --reload
 # =====================================================================
 
+import os
 from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import List
@@ -50,7 +51,9 @@ from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field, ValidationError
+from dotenv import load_dotenv
 
+load_dotenv()  # 같은 폴더의 .env 파일을 읽어 환경변수로 등록
 
 # ---------------------------------------------------------------------
 # STEP 1. DB 접속 정보  (회원 관리 v1과 동일)
@@ -58,12 +61,19 @@ from pydantic import BaseModel, Field, ValidationError
 # TODO 1-1: host / port / user / password / database("fastapi_db") / charset / cursorclass
 DB_CONFIG = {
     # 여기에 작성
+    "host": "127.0.0.1",
+    "port": 3306,
+    "user": "root",
+    "password": os.getenv("DB_PASSWORD"),
+    "database": "fastapi_db",
+    "charset": "utf8mb4",
+    "cursorclass": pymysql.cursors.DictCursor,
 }
 
 
 def get_connection():
     # TODO 1-2: pymysql.connect(**DB_CONFIG) 반환
-    pass
+    return pymysql.connect(**DB_CONFIG)
 
 
 # ---------------------------------------------------------------------
@@ -79,6 +89,15 @@ def get_connection():
 #   created_at  DATETIME        DEFAULT CURRENT_TIMESTAMP
 #   updated_at  DATETIME        DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 CREATE_PRODUCT_TABLE = """
+CREATE TABLE IF NOT EXISTS product (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    code VARCHAR(7) NOT NULL UNIQUE,
+    name VARCHAR(100) NOT NULL,
+    price INT NOT NULL,
+    stock INT NOT NULL DEFAULT 0,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) 
 """
 
 
@@ -86,7 +105,19 @@ def init_db():
     # TODO 2-2: 회원 관리 v1의 init_db()와 같은 방식
     #   ① database를 뺀 설정으로 접속 → CREATE DATABASE IF NOT EXISTS fastapi_db ... → commit
     #   ② get_connection()으로 접속 → CREATE_PRODUCT_TABLE 실행 → commit
-    pass
+    config = {k: v for k, v in DB_CONFIG.items() if k != "database"}
+    with pymysql.connect(**config) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                f"CREATE DATABASE IF NOT EXISTS {DB_CONFIG['database']}"
+                " DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+            )
+        conn.commit()
+
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(CREATE_PRODUCT_TABLE)
+        conn.commit()
 
 
 @asynccontextmanager
@@ -106,13 +137,13 @@ templates = Jinja2Templates(directory="templates")
 #     templates.env.filters["won"] = format_won  로 등록하면
 #     {{ p.price|won }}  →  format_won(p.price) 결과가 출력됩니다.
 # ---------------------------------------------------------------------
-LOW_STOCK = 10   # 이 수량 미만이면 "부족"
+LOW_STOCK = 10  # 이 수량 미만이면 "부족"
 
 
 def format_won(value: int) -> str:
     # TODO 3-1: 1500 → "1,500원"
     #   f-string의 천 단위 콤마 서식 :,  →  f"{value:,}원"
-    pass
+    return f"{value:,}원"
 
 
 def stock_status(stock: int) -> str:
@@ -120,7 +151,12 @@ def stock_status(stock: int) -> str:
     #   stock <= 0          → "품절"
     #   stock < LOW_STOCK   → "부족"
     #   그 외               → "정상"
-    pass
+    if stock <= 0:
+        return "품절"
+    elif stock < LOW_STOCK:
+        return "부족"
+    else:
+        return "정상"
 
 
 # 템플릿에서 {{ p.price|won }}, {{ p.stock|stock_status }} 로 사용 (완성본 제공)
@@ -134,7 +170,7 @@ templates.env.filters["stock_status"] = stock_status
 # TODO 4-0: 상품 코드 정규식 — 영문 대문자 2자 + 하이픈 + 숫자 4자리 (예: KB-0001)
 #   [A-Z]{2} : 대문자 2개    -  : 하이픈 그대로    \d{4} : 숫자 4개
 #   ^ 시작, $ 끝을 꼭 붙이세요. 하이픈(-) 빠뜨리지 않기!
-CODE_PATTERN = r""
+CODE_PATTERN = r"^[A-Z]{2}-\d{4}$"
 
 
 class ProductCreate(BaseModel):
@@ -144,22 +180,31 @@ class ProductCreate(BaseModel):
     #   price : int, 필수, 0 ~ 10,000,000              Field(..., ge=0, le=10_000_000)
     #   stock : int, 선택(기본값 0), 0 ~ 100,000        Field(0, ge=0, le=100_000)
     #           ※ Field의 첫 번째 값이 ... 이면 필수, 0 이면 기본값 0
-    pass
+    code: str = Field(..., pattern=CODE_PATTERN)
+    name: str = Field(..., min_length=1, max_length=100)
+    price: int = Field(..., ge=0, le=10_000_000)
+    stock: int = Field(0, ge=0, le=100_000)
 
 
 class ProductOut(BaseModel):
     # TODO 4-2: 응답 모델 — id, code, name, price, stock (int/str), created_at, updated_at (datetime)
-    pass
+    id: int
+    code: str
+    name: str
+    price: int
+    stock: int
+    created_at: datetime
+    updated_at: datetime
 
 
 class PriceUpdate(BaseModel):
     # TODO 4-3: price — int, 필수, 0 ~ 10,000,000
-    pass
+    price: int = Field(..., ge=0, le=10_000_000)
 
 
 class StockChange(BaseModel):
     # TODO 4-4: quantity — int, 필수, 1 ~ 10,000   (입고·출고 공통)
-    pass
+    quantity: int = Field(..., ge=1, le=10_000)
 
 
 # ---------------------------------------------------------------------
@@ -180,7 +225,15 @@ SELECT_COLUMNS = "id, code, name, price, stock, created_at, updated_at"
 def db_create_product(code: str, name: str, price: int, stock: int) -> int:
     # TODO 5-1: INSERT INTO product (code, name, price, stock) VALUES (%s, %s, %s, %s)
     #   cur.lastrowid 저장 → commit → id 반환
-    pass
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO product (code, name, price, stock) VALUES (%s, %s, %s, %s)",
+                (code, name, price, stock),
+            )
+            new_id = cur.lastrowid  # 방금 생성된 id
+        conn.commit()
+    return new_id
 
 
 def db_get_products(keyword: str = "") -> list:
@@ -189,24 +242,47 @@ def db_get_products(keyword: str = "") -> list:
     #   SELECT ... FROM product WHERE name LIKE %s OR code LIKE %s ORDER BY id DESC
     #   값 튜플 : (like, like)   → cur.fetchall() 반환
     #   ⚠️ "%" 기호를 SQL 문자열에 직접 넣지 말고, 값(like)에 붙여서 %s로 전달!
-    pass
+    like = f"%{keyword}%"
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                f"SELECT {SELECT_COLUMNS} FROM product WHERE name LIKE %s OR code LIKE %s ORDER BY id DESC",
+                (like, like),
+            )
+            return cur.fetchall()
 
 
 def db_get_product(product_id: int):
     # TODO 5-3: SELECT ... WHERE id = %s → cur.fetchone() 반환 (없으면 None)
-    pass
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                f"SELECT {SELECT_COLUMNS} FROM product WHERE id = %s", (product_id,)
+            )
+            return cur.fetchone()
 
 
 def db_update_price(product_id: int, price: int) -> None:
     # TODO 5-4: UPDATE product SET price = %s WHERE id = %s → commit
-    pass
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE product SET price = %s WHERE id = %s", (price, product_id)
+            )
+        conn.commit()
 
 
 def db_increase_stock(product_id: int, quantity: int) -> None:
     # TODO 5-5: 입고 — 현재 값에 더하기
     #   UPDATE product SET stock = stock + %s WHERE id = %s → commit
     #   ※ 파이썬에서 재고를 읽어 더한 뒤 저장하지 말고, SQL 안에서 계산합니다.
-    pass
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE product SET stock = stock + %s WHERE id = %s",
+                (quantity, product_id),
+            )
+        conn.commit()
 
 
 def db_decrease_stock(product_id: int, quantity: int) -> int:
@@ -215,12 +291,23 @@ def db_decrease_stock(product_id: int, quantity: int) -> int:
     #   값 튜플 : (quantity, product_id, quantity)
     #   count = cur.rowcount   ← 실제로 바뀐 행 수 (재고 부족이면 조건 불만족 → 0)
     #   commit → count 반환
-    pass
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE product SET stock = stock - %s WHERE id = %s AND stock >= %s",
+                (quantity, product_id, quantity),
+            )
+            count = cur.rowcount
+        conn.commit()
+    return count
 
 
 def db_delete_product(product_id: int) -> None:
     # TODO 5-7: DELETE FROM product WHERE id = %s → commit
-    pass
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM product WHERE id = %s", (product_id,))
+        conn.commit()
 
 
 # ---------------------------------------------------------------------
@@ -232,12 +319,18 @@ def create_product(data: ProductCreate) -> int:
     #   try: db_create_product(...) 결과(id) 반환
     #   except pymysql.err.IntegrityError:   ← code UNIQUE 위반
     #       409, "이미 등록된 상품 코드입니다."
-    pass
+    try:
+        return db_create_product(data.code, data.name, data.price, data.stock)
+    except pymysql.err.IntegrityError:
+        raise HTTPException(status_code=409, detail="이미 등록된 상품 코드입니다.")
 
 
 def get_product_or_404(product_id: int) -> dict:
     # TODO 6-2: db_get_product → None이면 404 "상품을 찾을 수 없습니다." → 아니면 product 반환
-    pass
+    product = db_get_product(product_id)
+    if product is None:
+        raise HTTPException(status_code=404, detail="상품을 찾을 수 없습니다.")
+    return product
 
 
 def change_price(product_id: int, price: int) -> None:
@@ -245,12 +338,16 @@ def change_price(product_id: int, price: int) -> None:
     #   ① product = get_product_or_404(product_id)
     #   ② product["price"] == price → 400, "현재 가격과 같습니다."
     #   ③ db_update_price(...)
-    pass
+    product = get_product_or_404(product_id)
+    if product["price"] == price:
+        raise HTTPException(status_code=400, detail="현재 가격과 같습니다.")
+    db_update_price(product_id, price)
 
 
 def stock_in(product_id: int, quantity: int) -> None:
     # TODO 6-4: 입고 — get_product_or_404() 로 존재 확인 → db_increase_stock()
-    pass
+    get_product_or_404(product_id)
+    db_increase_stock(product_id, quantity)
 
 
 def stock_out(product_id: int, quantity: int) -> None:
@@ -258,7 +355,13 @@ def stock_out(product_id: int, quantity: int) -> None:
     #   ① product = get_product_or_404(product_id)
     #   ② db_decrease_stock(...) 결과가 0 이면
     #        400, f"재고가 부족합니다. (현재 재고: {product['stock']}개)"
-    pass
+    product = get_product_or_404(product_id)
+    count = db_decrease_stock(product_id, quantity)
+    if count == 0:
+        raise HTTPException(
+            status_code=400,
+            detail=f"재고가 부족합니다. (현재 재고: {product['stock']}개)",
+        )
 
 
 def delete_product(product_id: int) -> None:
@@ -266,7 +369,12 @@ def delete_product(product_id: int) -> None:
     #   ① product = get_product_or_404(product_id)
     #   ② product["stock"] > 0 → 400, "재고가 남아 있는 상품은 삭제할 수 없습니다."
     #   ③ db_delete_product(...)
-    pass
+    product = get_product_or_404(product_id)
+    if product["stock"] > 0:
+        raise HTTPException(
+            status_code=400, detail="재고가 남아 있는 상품은 삭제할 수 없습니다."
+        )
+    db_delete_product(product_id)
 
 
 # =====================================================================
@@ -287,43 +395,48 @@ def delete_product(product_id: int) -> None:
 @app.post("/api/products", response_model=ProductOut, status_code=201)
 def api_create_product(body: ProductCreate):
     # TODO 7-1: new_id = create_product(body) → db_get_product(new_id) 반환
-    pass
+    new_id = create_product(body)
+    return db_get_product(new_id)
 
 
 @app.get("/api/products", response_model=List[ProductOut])
 def api_get_products(q: str = ""):
     # TODO 7-2: db_get_products(q) 반환
-    pass
+    return db_get_products(q)
 
 
 @app.get("/api/products/{product_id}", response_model=ProductOut)
 def api_get_product(product_id: int):
     # TODO 7-3: get_product_or_404(product_id) 반환
-    pass
+    return get_product_or_404(product_id)
 
 
 @app.put("/api/products/{product_id}/price", response_model=ProductOut)
 def api_change_price(product_id: int, body: PriceUpdate):
     # TODO 7-4: change_price(...) → db_get_product(product_id) 반환
-    pass
+    change_price(product_id, body.price)
+    return db_get_product(product_id)
 
 
 @app.post("/api/products/{product_id}/stock-in", response_model=ProductOut)
 def api_stock_in(product_id: int, body: StockChange):
     # TODO 7-5: stock_in(...) → db_get_product(product_id) 반환
-    pass
+    stock_in(product_id, body.quantity)
+    return db_get_product(product_id)
 
 
 @app.post("/api/products/{product_id}/stock-out", response_model=ProductOut)
 def api_stock_out(product_id: int, body: StockChange):
     # TODO 7-6: stock_out(...) → db_get_product(product_id) 반환
-    pass
+    stock_out(product_id, body.quantity)
+    return db_get_product(product_id)
 
 
 @app.delete("/api/products/{product_id}")
 def api_delete_product(product_id: int):
     # TODO 7-7: delete_product(...) → {"message": "상품이 삭제되었습니다."}
-    pass
+    delete_product(product_id)
+    return {"message": "상품이 삭제되었습니다."}
 
 
 # =====================================================================
@@ -368,13 +481,21 @@ def page_index(request: Request, q: str = "", msg: str = ""):
     # TODO 8-1: 상품 목록 화면
     #   templates.TemplateResponse(request, "index.html",
     #       {"products": db_get_products(q), "q": q, "msg": MESSAGES.get(msg, "")})
-    pass
+    return templates.TemplateResponse(
+        request,
+        "index.html",
+        {"products": db_get_products(q), "q": q, "msg": MESSAGES.get(msg, "")},
+    )
 
 
 @app.get("/products/new")
 def page_new_form(request: Request):
     # TODO 8-2: 상품 등록 폼 — new.html, {"error": "", "form": {}}
-    pass
+    return templates.TemplateResponse(
+        request,
+        "new.html",
+        {"error": "", "form": {}},
+    )
 
 
 @app.post("/products/new")
@@ -391,20 +512,50 @@ def page_create(
     #   ③ except ValidationError as e → new.html, error=validation_message(e), status_code=400
     #   ④ except HTTPException as e   → new.html, error=e.detail, status_code=e.status_code (409)
     #   ⑤ 성공: RedirectResponse("/?msg=created", status_code=303)
-    pass
+    form = {"code": code, "name": name, "price": price, "stock": stock}
+    try:
+        create_product(ProductCreate(code=code, name=name, price=price, stock=stock))
+    except ValidationError as e:
+        return templates.TemplateResponse(
+            request,
+            "new.html",
+            {"error": validation_message(e), "form": form},
+            status_code=400,
+        )
+    except HTTPException as e:
+        return templates.TemplateResponse(
+            request,
+            "new.html",
+            {"error": e.detail, "form": form},
+            status_code=e.status_code,
+        )
+    return RedirectResponse("/?msg=created", status_code=303)
 
 
-def render_detail(request: Request, product_id: int, msg: str = "", error: str = "", status_code: int = 200):
+def render_detail(
+    request: Request,
+    product_id: int,
+    msg: str = "",
+    error: str = "",
+    status_code: int = 200,
+):
     # TODO 8-4: 상품 상세 화면 공통 함수
     #   ① product = get_product_or_404(product_id)
     #   ② detail.html, {"product": product, "msg": msg, "error": error}, status_code=status_code
-    pass
+    product = get_product_or_404(product_id)
+    detail = templates.TemplateResponse(
+        request,
+        "detail.html",
+        {"product": product, "msg": msg, "error": error},
+        status_code=status_code,
+    )
+    return detail
 
 
 @app.get("/products/{product_id}")
 def page_detail(request: Request, product_id: int, msg: str = ""):
     # TODO 8-5: render_detail(request, product_id, msg=MESSAGES.get(msg, "")) 반환
-    pass
+    return render_detail(request, product_id, msg=MESSAGES.get(msg, ""))
 
 
 @app.post("/products/{product_id}/price")
@@ -415,7 +566,20 @@ def page_change_price(request: Request, product_id: int, price: str = Form(...))
     #   ③ except HTTPException as e:
     #        404면 그대로 raise / 아니면 render_detail(..., error=e.detail, status_code=e.status_code)
     #   ④ 성공: RedirectResponse(f"/products/{product_id}?msg=price", status_code=303)
-    pass
+    try:
+        body = PriceUpdate(price=price)
+        change_price(product_id, body.price)
+    except ValidationError as e:
+        return render_detail(
+            request, product_id, error=validation_message(e), status_code=400
+        )
+    except HTTPException as e:
+        if e.status_code == 404:
+            raise e
+        return render_detail(
+            request, product_id, error=e.detail, status_code=e.status_code
+        )
+    return RedirectResponse(f"/products/{product_id}?msg=price", status_code=303)
 
 
 # ✅ 예시 (완성본 제공) — 입고 처리
@@ -427,7 +591,9 @@ def page_stock_in(request: Request, product_id: int, quantity: str = Form(...)):
         body = StockChange(quantity=quantity)
         stock_in(product_id, body.quantity)
     except ValidationError as e:
-        return render_detail(request, product_id, error=validation_message(e), status_code=400)
+        return render_detail(
+            request, product_id, error=validation_message(e), status_code=400
+        )
     return RedirectResponse(f"/products/{product_id}?msg=stock_in", status_code=303)
 
 
@@ -438,7 +604,20 @@ def page_stock_out(request: Request, product_id: int, quantity: str = Form(...))
     #   ② except ValidationError → 8-6의 ②와 동일
     #   ③ except HTTPException  → 8-6의 ③과 동일
     #   ④ 성공: RedirectResponse(f"/products/{product_id}?msg=stock_out", status_code=303)
-    pass
+    try:
+        body = StockChange(quantity=quantity)
+        stock_out(product_id, body.quantity)
+    except ValidationError as e:
+        return render_detail(
+            request, product_id, error=validation_message(e), status_code=400
+        )
+    except HTTPException as e:
+        if e.status_code == 404:
+            raise e
+        return render_detail(
+            request, product_id, error=e.detail, status_code=e.status_code
+        )
+    return RedirectResponse(f"/products/{product_id}?msg=stock_out", status_code=303)
 
 
 @app.post("/products/{product_id}/delete")
@@ -447,4 +626,12 @@ def page_delete(request: Request, product_id: int):
     #   ① try: delete_product(product_id)
     #   ② except HTTPException → 8-6의 ③과 동일 (재고 남음 400)
     #   ③ 성공: RedirectResponse("/?msg=deleted", status_code=303)
-    pass
+    try:
+        delete_product(product_id)
+    except HTTPException as e:
+        if e.status_code == 404:
+            raise e
+        return render_detail(
+            request, product_id, error=e.detail, status_code=e.status_code
+        )
+    return RedirectResponse("/?msg=deleted", status_code=303)
