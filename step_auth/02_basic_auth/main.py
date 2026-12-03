@@ -1,5 +1,5 @@
 # =====================================================================
-#  [인증 02] HTTP Basic 인증  
+#  [인증 02] HTTP Basic 인증
 # =====================================================================
 #  📚 TODO 1 → 3 순서로 작성
 #  ▶ 실행 : uvicorn main:app --reload
@@ -13,7 +13,7 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
 app = FastAPI(title="인증 02 - Basic")
-security = HTTPBasic()          # Authorization 헤더에서 아이디·비밀번호를 꺼내 줌
+security = HTTPBasic()  # Authorization 헤더에서 아이디·비밀번호를 꺼내 줌
 
 USERS = {"alice": "password", "bob": "1234"}
 
@@ -28,15 +28,30 @@ def get_current_username(credentials: HTTPBasicCredentials = Depends(security)) 
     #      raise HTTPException(status_code=401, detail="Unauthorized",
     #                          headers={"WWW-Authenticate": "Basic"})
     #   ④ credentials.username 반환
-    pass
+    saved = USERS.get(credentials.username)
+    ok = secrets.compare_digest(
+        credentials.password.encode("utf-8"), (saved or "x" * 16).encode("utf-8")
+    )
+    if saved is None or not ok:
+        raise HTTPException(
+            status_code=401,
+            detail="Unauthorized",
+            headers={"WWW-Authenticate": "Basic"},
+        )
 
 
 # TODO 2: GET /public → {"message": "누구나 볼 수 있음"}  (인증 없음)
+@app.get("/public")
+def read_public():
+    return {"message": "누구나 볼 수 있음"}
 
 
 # TODO 3: GET /users/me → {"username": username}
 #   매개변수: username: str = Depends(get_current_username)
 #   → 이 함수가 실행되기 "전에" 인증 검사가 먼저 실행됨
+@app.get("/users/me")
+def read_user_me(username: str = Depends(get_current_username)):
+    return {"username": username}
 
 
 # ---------------------------------------------------------------------
