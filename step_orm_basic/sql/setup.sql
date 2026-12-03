@@ -3,20 +3,20 @@
 -- =====================================================================
 
 -- 1) 실습 시작 전: 데이터베이스 생성 (SQLAlchemy는 DB는 만들어 주지 않음)
-CREATE DATABASE IF NOT EXISTS db_name
+CREATE DATABASE IF NOT EXISTS fastapi_db
     DEFAULT CHARACTER SET utf8mb4
     COLLATE utf8mb4_unicode_ci;
 
-USE db_name;
+USE fastapi_db;
 
 -- 2) 실습 중 확인용
 SHOW TABLES;
 SHOW CREATE TABLE users;        -- 실습 01~04
 SELECT * FROM users;
 
--- SHOW CREATE TABLE members;   -- 실습 01-2 (models_example.py)
--- SELECT * FROM members;
--- SELECT * FROM parents;
+SHOW CREATE TABLE members;   -- 실습 01-2 (models_example.py)
+SELECT * FROM members;
+SELECT * FROM parents;
 
 -- SHOW CREATE TABLE products;  -- 실습 05
 -- SELECT * FROM products;

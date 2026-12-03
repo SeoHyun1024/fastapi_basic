@@ -1,5 +1,5 @@
 # =====================================================================
-#  [7.1 실습 03] 데이터 입력 — 두 번째 방안: sessionmaker  
+#  [7.1 실습 03] 데이터 입력 — 두 번째 방안: sessionmaker
 # =====================================================================
 #  🎯 목표
 #    - sessionmaker로 세션 "공장(factory)" SessionLocal을 만든다.
@@ -15,6 +15,9 @@
 #    기대 결과 → {"autoflush=True": "commit 전에 조회됨", "autoflush=False": "commit 전에 조회 안 됨"}
 # =====================================================================
 
+import os
+
+from dotenv import load_dotenv
 from fastapi import FastAPI
 from pydantic import BaseModel
 from sqlalchemy import Column, Integer, String, create_engine
@@ -22,8 +25,10 @@ from sqlalchemy.orm import declarative_base, sessionmaker
 
 app = FastAPI()
 
-DATABASE_URL = ""    # TODO 1-1
+load_dotenv()  # step_orm_basic/.env 를 읽어 환경변수로 등록
+DATABASE_URL = os.getenv("DATABASE_URL")  # TODO 1-1
 # TODO 1-2: engine = create_engine(DATABASE_URL)
+engine = create_engine(DATABASE_URL)
 
 # ---------------------------------------------------------------------
 # STEP 1. 세션 공장
@@ -32,6 +37,7 @@ DATABASE_URL = ""    # TODO 1-1
 #   autocommit=False : 직접 commit() 해야 저장 (SQLAlchemy 2.0은 False만 가능)
 #   autoflush=False  : 쿼리 전에 자동 flush 하지 않음
 #   bind=engine      : 사용할 DB 엔진
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
 # ---------------------------------------------------------------------
