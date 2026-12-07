@@ -1,11 +1,12 @@
 # =====================================================================
-#  [쓰레드 04] GIL — 쓰레드가 빨라지는 일 vs 안 빨라지는 일  (학생용)
+#  [쓰레드 04] GIL — 쓰레드가 빨라지는 일 vs 안 빨라지는 일  (학생용)  # GIL => 글로벌 인터프리터 락의 줄임말
 # =====================================================================
 #  📚 작업 순서 : TODO 1 → 3
 #  ▶ 실행 : python 04_gil_cpu_vs_io.py
 #  ✅ 완성 기준 (숫자보다 "비율"을 보세요)
 #     I/O : 쓰레드가 약 4배 빠름
 #     CPU : 쓰레드는 거의 그대로, 프로세스는 빨라짐 (코어 수에 따라 다름)
+#     GIL : (Global Interpreter Lock)
 # =====================================================================
 import time
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
@@ -13,12 +14,12 @@ from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 
 def io_task(_: int) -> None:
     # TODO 1: 0.5초 기다리기 (time.sleep)
-    pass
+    time.sleep(0.5)
 
 
 def cpu_task(_: int) -> int:
     # TODO 2: 0부터 8,000,000 미만까지 i*i 의 합을 계산해 반환
-    pass
+    return sum(i * i for i in range(8_000_000))
 
 
 def measure(label: str, func, runner: str) -> float:
@@ -30,10 +31,12 @@ def measure(label: str, func, runner: str) -> float:
         # TODO 3-1: ThreadPoolExecutor(max_workers=4)로 func를 range(4)에 map
         #   with ThreadPoolExecutor(max_workers=4) as ex:
         #       list(ex.map(func, range(4)))     ← list()로 감싸야 끝까지 기다림
-        pass
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            list(ex.map(func, range(4)))
     else:
         # TODO 3-2: ProcessPoolExecutor(max_workers=4)로 같은 작업
-        pass
+        with ProcessPoolExecutor(max_workers=4) as ex:
+            list(ex.map(func, range(4)))
     sec = time.perf_counter() - start
     print(f"  {label:<4} {runner:<5}: {sec:.2f}초")
     return sec
@@ -59,3 +62,6 @@ if __name__ == "__main__":
 #      → 그래서 FastAPI가 def 함수를 쓰레드로 실행하는 것이 효과가 있을까?
 #   2) if __name__ == "__main__": 을 지우고 Windows에서 실행하면 어떻게 될까?
 # ---------------------------------------------------------------------
+
+# 스레드는 기다리는 시간을 겹쳐서 줄이고, 프로세스는 계산하는 일을 나누어서 줄이는게 좋다.
+# CPU는 코어수가 많으면 장땡

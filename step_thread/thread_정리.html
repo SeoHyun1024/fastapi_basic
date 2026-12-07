@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>파이썬 쓰레드 정리</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@600;800&family=Noto+Sans+KR:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* VOICE everyday learning: 차분하고 정확하게, 예시는 짧게
+   IDEA 실험 노트의 타임라인 도판: 쓰레드마다 한 줄, 시간은 가로로 흐른다
+   PICTURE 재생 가능한 쓰레드 타임라인(레인) — 순차/쓰레드/join 없음/풀/경쟁 상태를 같은 그림 언어로
+   COLOUR 흰 바탕, 잉크 #10131a, 메인 쓰레드는 카민 #c1121f, 워커 쓰레드는 프러시안 #0b4f8a, 대기는 빗금 회색
+   TYPE Noto Serif KR 800 제목 + Noto Sans KR 본문 + JetBrains Mono 코드
+   LAYOUT 제목과 결론을 위에, 그 아래 전폭 타임라인; 단원은 설명 왼쪽 그림 오른쪽, 600px 이하에선 세로로 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1217);--ink:light-dark(#10131a,#e8eaf0);--mute:light-dark(#5b6170,#9aa1b2);--rule:light-dark(#dfe2e8,#2a2f3a);--panel:light-dark(#f6f7f9,#161a22);--main:light-dark(#c1121f,#ff5a63);--work:light-dark(#0b4f8a,#5aa6ec);--wait:light-dark(#b9bec8,#4a5060);--ok:light-dark(#1f7a4a,#5ccf8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+h1,h2{font-family:"Noto Serif KR",serif;font-weight:800;line-height:1.15;letter-spacing:-.02em;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,5vw,50px)}
+h2{font-size:clamp(24px,3vw,34px);margin-bottom:12px}
+h3{font-size:18px;margin:22px 0 6px}
+p{margin:0 0 12px;max-width:68ch}
+.lede{font-size:18px;margin-top:14px;max-width:60ch}
+.lede b{color:var(--work)}.lede i{font-style:normal;color:var(--main);font-weight:700}
+nav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--rule)}
+nav .scroll{display:flex;gap:4px;padding:8px max(5vw,16px);overflow-x:auto}
+nav a{flex:none;color:var(--ink);text-decoration:none;padding:8px 12px;border-radius:999px;font-size:14px}
+nav a:hover{background:var(--panel)}
+code,pre{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:14px}
+code{background:var(--panel);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:14px 16px;overflow-x:auto;line-height:1.55;margin:10px 0 14px}
+pre .c{color:var(--mute)}pre .k{color:var(--work);font-weight:600}pre .r{color:var(--main);font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:16px;font-size:14px;color:var(--mute);margin:10px 0}
+.legend span::before{content:"";display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:6px;vertical-align:middle;background:var(--c)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0 10px}
+button{font:inherit;font-size:15px;min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--ink)}
+button:focus-visible{outline:3px solid var(--work);outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button.play{background:var(--main);color:#fff;border-color:var(--main);font-weight:700}
+.lanes{position:relative;border:1px solid var(--rule);border-radius:10px;padding:14px 16px 8px;background:var(--bg)}
+.lane{display:grid;grid-template-columns:7.5em minmax(0,1fr);align-items:center;gap:10px;height:42px}
+.lane .nm{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.track{position:relative;height:30px;border-bottom:1px dashed var(--rule)}
+.seg{position:absolute;top:3px;bottom:3px;border-radius:4px;color:#fff;font-size:12px;line-height:24px;padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.18;transition:opacity .15s}
+.seg.on{opacity:1}
+.seg.m{background:var(--main)}.seg.w{background:var(--work)}.seg.ok{background:var(--ok)}
+.seg.z{background:repeating-linear-gradient(135deg,var(--wait) 0 4px,transparent 4px 8px);color:var(--ink);border:1px solid var(--wait)}
+.seg.x{background:var(--main)}
+.axis{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:10px;height:24px}
+.ticks{position:relative;font-size:12px;color:var(--mute)}
+.ticks span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.head{position:absolute;top:8px;bottom:26px;width:2px;background:var(--ink);pointer-events:none}
+.readout{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:baseline;margin-top:12px}
+.big{font-family:"Noto Serif KR",serif;font-weight:800;font-size:clamp(30px,4vw,44px);line-height:1;white-space:nowrap}
+.note{font-size:15px;color:var(--mute);max-width:70ch}
+.log{font-family:"JetBrains Mono",monospace;font-size:13px;background:var(--panel);border-radius:8px;padding:10px 14px;min-height:120px;white-space:pre-wrap;margin-top:10px}
+.sec{border-top:1px solid var(--rule)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:start}
+.num{font-family:"Noto Serif KR",serif;color:var(--main);font-weight:800;font-size:15px;display:block;margin-bottom:4px}
+.warn{border-left:4px solid var(--main);background:var(--panel);padding:10px 14px;border-radius:0 8px 8px 0;margin:14px 0}
+.mine{border:1px solid var(--work);border-radius:8px;padding:12px 16px;margin:14px 0}
+.mine b{color:var(--work)}
+.bars .row{display:grid;grid-template-columns:8.5em minmax(0,1fr) 4em;gap:10px;align-items:center;margin:8px 0}
+.bars .bar{height:22px;border-radius:4px;background:var(--work)}
+.bars .row.slow .bar{background:var(--wait)}.bars .row.fast .bar{background:var(--main)}
+.bars .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{border-bottom:1px solid var(--rule);padding:10px 8px;text-align:left;vertical-align:top}
+th{font-weight:700}
+.defn{font-size:19px;border-left:4px solid var(--work);padding:6px 0 6px 16px;margin:6px 0 16px}
+.terms{padding-left:20px;margin:0 0 12px;max-width:68ch}.terms li{margin:6px 0}
+details{margin:8px 0;border-bottom:1px solid var(--rule);padding:6px 0}
+summary{cursor:pointer;font-weight:600;min-height:32px}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.lane,.axis{grid-template-columns:5em minmax(0,1fr)}.seg{font-size:11px;padding:0 3px}table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);font-weight:700;flex:none}}
+@media(prefers-reduced-motion:reduce){.seg{transition:none}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+<h1>쓰레드는 기다리는 시간을 겹친다</h1>
+<p class="lede">오늘 01~05에서 한 일을 한 문장으로: <b>기다리는 일(I/O)은 쓰레드로 동시에 돌리면 빨라지고</b>, 대신 <i>같은 데이터를 여러 쓰레드가 고치면 Lock으로 줄을 세워야 한다.</i> 아래 그림의 재생 버튼을 눌러 보세요. 한 줄이 쓰레드 하나, 가로가 시간입니다.</p>
+
+<div class="tabs" id="t1"></div>
+<div class="lanes" id="l1"></div>
+<div class="legend"><span style="--c:var(--main)">MainThread(메인)</span><span style="--c:var(--work)">워커 쓰레드</span><span style="--c:var(--wait)">기다리는 중(join / Lock 대기)</span></div>
+<div class="readout"><div><div class="big" id="b1">0.00초</div></div><p class="note" id="n1"></p></div>
+</div></header>
+
+<nav><div class="scroll"><a href="#def">쓰레드란</a><a href="#s1">01 기본</a><a href="#s2">02 인자·결과·데몬</a><a href="#s3">03 경쟁 상태·Lock</a><a href="#s4">04 GIL</a><a href="#s5">05 쓰레드 풀</a><a href="#sum">한눈에 정리</a><a href="#next">다음 단계</a></div></nav>
+
+<section class="band sec" id="def"><div class="wrap two">
+<div>
+<span class="num">00 · 정의</span>
+<h2>쓰레드(Thread)란</h2>
+<p class="defn"><b>쓰레드</b>는 <b>프로세스 안에서 독립적으로 실행되는 하나의 실행 흐름</b>이며, 운영체제가 CPU 시간을 나눠 주는(<b>스케줄링하는</b>) <b>최소 단위</b>입니다.</p>
+<p>여기서 쓰는 용어를 정리하면:</p>
+<ul class="terms">
+<li><b>프로그램(Program)</b>: 디스크에 저장된 실행 파일이나 코드. 아직 실행되지 않은 상태.</li>
+<li><b>프로세스(Process)</b>: 실행 중인 프로그램. 운영체제에게서 <b>자기만의 메모리 공간</b>(코드·데이터·힙)과 자원(열린 파일 등)을 받습니다.</li>
+<li><b>쓰레드(Thread)</b>: 그 프로세스 안에서 실제로 코드를 한 줄씩 실행하는 주체. 프로세스는 적어도 하나의 쓰레드를 갖고, 파이썬에서는 이것이 <b>MainThread</b>입니다.</li>
+<li><b>멀티쓰레딩(Multithreading)</b>: 한 프로세스 안에 쓰레드를 여러 개 두고 여러 작업을 함께 진행하는 것.</li>
+</ul>
+<h3>쓰레드끼리 나누는 것과 따로 갖는 것</h3>
+<p>같은 프로세스의 쓰레드들은 <b>코드·전역 변수(데이터)·힙(객체)·열린 파일</b>을 <b>공유</b>합니다. 대신 각자 <b>스택</b>(지역 변수, 함수 호출 기록)과 <b>프로그램 카운터·레지스터</b>(지금 어디를 실행 중인지)를 <b>따로</b> 가집니다.</p>
+<p>그래서 쓰레드끼리 데이터를 주고받기는 쉽지만(02의 <code>results</code> dict), 같은 데이터를 동시에 고치면 꼬입니다(03의 경쟁 상태).</p>
+</div>
+<div>
+<svg viewBox="0 0 440 330" role="img" aria-label="프로세스 하나 안에 공유 영역과 쓰레드 세 개의 개별 스택" style="width:100%;height:auto;display:block">
+<rect x="1" y="1" width="438" height="328" rx="12" fill="var(--panel)" stroke="var(--rule)" stroke-width="2"/>
+<text x="20" y="32" font-size="16" font-weight="700" fill="var(--ink)">프로세스 (python 01_thread_basic.py)</text>
+<rect x="20" y="48" width="400" height="104" rx="8" fill="color-mix(in srgb,var(--work) 12%,var(--bg))" stroke="var(--work)" stroke-width="1.5"/>
+<text x="36" y="74" font-size="14" font-weight="700" fill="var(--work)">모든 쓰레드가 공유</text>
+<g font-size="13" fill="var(--ink)">
+<rect x="36" y="88" width="84" height="48" rx="6" fill="var(--bg)" stroke="var(--rule)"/><text x="78" y="117" text-anchor="middle">코드</text>
+<rect x="130" y="88" width="84" height="48" rx="6" fill="var(--bg)" stroke="var(--rule)"/><text x="172" y="111" text-anchor="middle">데이터</text><text x="172" y="127" text-anchor="middle" font-size="11" fill="var(--mute)">전역 변수</text>
+<rect x="224" y="88" width="84" height="48" rx="6" fill="var(--bg)" stroke="var(--rule)"/><text x="266" y="111" text-anchor="middle">힙</text><text x="266" y="127" text-anchor="middle" font-size="11" fill="var(--mute)">객체·dict</text>
+<rect x="318" y="88" width="86" height="48" rx="6" fill="var(--bg)" stroke="var(--rule)"/><text x="361" y="117" text-anchor="middle">열린 파일</text>
+</g>
+<text x="20" y="182" font-size="14" font-weight="700" fill="var(--ink)">쓰레드마다 따로</text>
+<g font-size="13">
+<rect x="20" y="194" width="124" height="118" rx="8" fill="var(--bg)" stroke="var(--main)" stroke-width="2"/>
+<text x="82" y="216" text-anchor="middle" font-weight="700" fill="var(--main)">MainThread</text>
+<rect x="158" y="194" width="124" height="118" rx="8" fill="var(--bg)" stroke="var(--work)" stroke-width="2"/>
+<text x="220" y="216" text-anchor="middle" font-weight="700" fill="var(--work)">worker-A</text>
+<rect x="296" y="194" width="124" height="118" rx="8" fill="var(--bg)" stroke="var(--work)" stroke-width="2"/>
+<text x="358" y="216" text-anchor="middle" font-weight="700" fill="var(--work)">worker-B</text>
+<g fill="var(--ink)">
+<text x="82" y="246" text-anchor="middle">스택</text><text x="82" y="268" text-anchor="middle">레지스터</text><text x="82" y="290" text-anchor="middle">실행 위치(PC)</text>
+<text x="220" y="246" text-anchor="middle">스택</text><text x="220" y="268" text-anchor="middle">레지스터</text><text x="220" y="290" text-anchor="middle">실행 위치(PC)</text>
+<text x="358" y="246" text-anchor="middle">스택</text><text x="358" y="268" text-anchor="middle">레지스터</text><text x="358" y="290" text-anchor="middle">실행 위치(PC)</text>
+</g></g>
+</svg>
+<table style="margin-top:16px">
+<thead><tr><th></th><th>프로세스</th><th>쓰레드</th></tr></thead>
+<tbody>
+<tr><td>정의</td><td>실행 중인 프로그램, 자원 할당의 단위</td><td>프로세스 안의 실행 흐름, 실행(스케줄링)의 단위</td></tr>
+<tr><td>메모리</td><td>프로세스마다 독립</td><td>같은 프로세스 안에서 공유 (스택만 따로)</td></tr>
+<tr><td>생성·전환 비용</td><td>큼</td><td>작음</td></tr>
+<tr><td>하나가 죽으면</td><td>다른 프로세스는 영향 없음</td><td>같은 프로세스 전체에 영향 가능</td></tr>
+</tbody></table>
+<p class="note" style="margin-top:12px"><b>동시성(Concurrency)</b>은 여러 작업이 번갈아 진행되어 함께 진행되는 것처럼 보이는 것, <b>병렬성(Parallelism)</b>은 여러 CPU 코어에서 실제로 같은 순간에 실행되는 것입니다. 파이썬 쓰레드는 GIL 때문에 파이썬 코드에 대해서는 동시성만 얻습니다(04).</p>
+</div>
+</div></section>
+
+<section class="band sec" id="s1"><div class="wrap two">
+<div>
+<span class="num">01 · 01_thread_basic.py</span>
+<h2>만들고, 시작하고, 기다린다</h2>
+<p>쓰레드는 "같은 프로그램 안에서 따로 일하는 일꾼"입니다. 프로그램이 시작되면 <b>MainThread</b> 하나만 있고, <code>Thread</code>로 일꾼을 더 만들 수 있어요.</p>
+<pre><span class="k">t</span> = threading.Thread(target=download, args=(<span class="r">"파일A"</span>, 1))
+t.start()   <span class="c"># 일꾼 출발! 메인은 기다리지 않고 바로 다음 줄로</span>
+t.join()    <span class="c"># 일꾼이 끝날 때까지 메인이 여기서 기다림</span></pre>
+<h3>왜 3초가 1초가 됐나</h3>
+<p><code>time.sleep(1)</code>은 CPU가 일하는 게 아니라 그냥 <b>기다리는</b> 시간이에요. 혼자 하면 1초씩 세 번 기다리지만, 일꾼 셋이 동시에 기다리면 1초면 끝납니다. 위 그림의 "순차"와 "쓰레드 3개"를 비교해 보세요.</p>
+</div>
+<div>
+<h3>헷갈리기 쉬운 세 가지</h3>
+<div class="warn"><b><code>target=download()</code> 괄호 금지.</b> 괄호를 붙이면 메인이 그 자리에서 함수를 실행해 버리고, 결과(None)가 target이 됩니다. 결국 순차 실행과 똑같이 3초가 걸려요.</div>
+<p><b>join을 빼면?</b> 메인은 쓰레드를 출발만 시키고 곧장 시간을 재므로 <b>약 0.00초</b>가 찍힙니다. 일은 아직 안 끝났는데요. 위 그림의 "join 없이"를 재생해 보면 "메인: 할 일 끝!"이 쓰레드 완료보다 먼저 찍히는 이유가 보입니다.</p>
+<p><b>완료 순서가 매번 같을까?</b> 아니요. 동시에 끝나는 쓰레드들은 누가 먼저 출력할지 운영체제가 정합니다. 쓰레드 프로그램에서 <b>순서는 보장되지 않는다</b>가 기본이에요.</p>
+<div class="mine"><b>내 코드에서:</b> [3]에서 <code>t.join()</code>을 주석 처리했죠. 그래도 프로그램이 0.5초 뒤 정상 종료되는 건, 일반(non-daemon) 쓰레드는 파이썬이 끝나기 전에 알아서 기다려 주기 때문이에요.</div>
+</div>
+</div></section>
+
+<section class="band sec" id="s2"><div class="wrap two">
+<div>
+<span class="num">02 · 02_args_result_daemon.py</span>
+<h2>인자를 넘기고, 결과를 받고, 데몬으로 띄운다</h2>
+<h3>① 인자: 쉼표 하나가 중요</h3>
+<pre>args=(<span class="r">"철수"</span>,)        <span class="c"># 튜플 ✔</span>
+args=(<span class="r">"철수"</span>)         <span class="c"># 그냥 문자열 → 글자 하나씩 쪼개져 에러</span>
+kwargs={<span class="r">"times"</span>: 2, <span class="r">"mark"</span>: <span class="r">"~"</span>}</pre>
+<h3>② 결과: Thread는 return을 안 돌려준다</h3>
+<p>그래서 dict 같은 공유 바구니에 <b>각자 다른 칸</b>(<code>results[n]</code>)에 적고, <b>join 다음에</b> 읽습니다. join 전에 읽으면 비어 있을 수 있어요. 모두가 <b>같은 칸</b>에 더하면 03의 경쟁 상태가 생깁니다.</p>
+<h3>③ 클래스 쓰레드: start()가 run()을 부른다</h3>
+<p><code>Thread</code>를 상속해서 <code>run()</code>에 할 일을 쓰고, 밖에서는 <code>start()</code>를 부릅니다. <code>run()</code>을 직접 부르면 새 쓰레드 없이 메인에서 그냥 실행돼요.</p>
+</div>
+<div>
+<h3>④ 데몬 쓰레드</h3>
+<table>
+<thead><tr><th></th><th>일반 쓰레드</th><th>데몬 (daemon=True)</th></tr></thead>
+<tbody><tr><td>메인이 끝나면</td><td>끝날 때까지 프로그램 유지</td><td>같이 강제 종료</td></tr>
+<tr><td>어울리는 일</td><td>파일 저장, 결제처럼 끝까지 해야 하는 일</td><td>heartbeat, 상태 체크 같은 배경 작업</td></tr></tbody>
+</table>
+<div class="mine"><b>내 코드에서 확인할 것 두 가지</b><br>
+1. [3]에서 <code>c1.join(); c2.join()</code>이 주석이라, 합계를 출력하는 순간 쓰레드가 아직 더하는 중이에요. 그래서 <b>55, 5050이 아니라 0이나 중간값</b>이 찍힙니다. 시간도 0.00초 근처로 나오고요.<br>
+2. [4]가 <code>daemon=False</code>라서 heartbeat가 <b>영원히 안 끝나요</b> (Ctrl+C로 종료). 과제 기준대로 하려면 <code>daemon=True</code>로 바꾸세요.<br>
+3. 작은 오타: <code>{i&gt;3}</code>는 True/False를 찍어요. 의도는 <code>{i:&gt;3}</code>(3칸 오른쪽 정렬)였을 거예요.</div>
+</div>
+</div></section>
+
+<section class="band sec" id="s3"><div class="wrap">
+<span class="num">03 · 03_race_condition_lock.py · 가장 중요</span>
+<h2>잔액 100원, 다섯 명이 동시에 100원을 뽑으면</h2>
+<p>문제는 <b>확인 → (잠깐 처리) → 수정</b> 사이의 틈입니다. 다섯 명이 모두 "잔액 100원 있네"를 <b>먼저 확인</b>한 다음 차례로 빼니까 -400원이 돼요. Lock은 이 세 단계를 한 사람씩만 들어가는 방으로 묶습니다.</p>
+<div class="tabs" id="t3"></div>
+<div class="lanes" id="l3"></div>
+<div class="legend"><span style="--c:var(--work)">잔액 확인</span><span style="--c:var(--wait)">처리 중(sleep) / Lock 대기</span><span style="--c:var(--main)">잔액 차감</span><span style="--c:var(--ok)">잔액 부족 → 실패</span></div>
+<div class="readout"><div class="big" id="b3">잔액 100원</div><p class="note" id="n3"></p></div>
+<div class="two" style="margin-top:20px">
+<pre>def withdraw_safe(self, amount):
+    <span class="k">with self.lock:</span>            <span class="c"># 들어갈 때 잠그고 나올 때 풂</span>
+        if self.balance &gt;= amount:  <span class="c"># ① 확인</span>
+            time.sleep(0.01)        <span class="c"># ② 처리</span>
+            self.balance -= amount  <span class="c"># ③ 수정</span>
+            return True
+        return False</pre>
+<div>
+<p><b>sleep을 지우면 안전할까?</b> 틈이 좁아져서 우연히 맞는 결과가 나올 수는 있지만, 틈이 없어진 건 아니에요. <code>counter += 1</code>도 사실 "읽기 → 더하기 → 쓰기" 세 단계라서 언제든 끼어들 수 있습니다. "가끔 맞는 코드"는 틀린 코드예요.</p>
+<p><b>Lock을 for문 바깥에 걸면?</b> 결과는 맞지만 한 쓰레드가 100만 번을 다 끝낼 때까지 나머지는 기다리니, 사실상 순차 실행이에요. Lock 범위는 <b>꼭 필요한 만큼만</b>.</p>
+<div class="mine"><b>남은 TODO:</b> 3번 <code>add_million()</code>이 아직 <code>pass</code>라서 counter가 0으로 나와요. <code>for _ in range(1_000_000): with counter_lock: counter += 1</code></div>
+</div>
+</div>
+</div></section>
+
+<section class="band sec" id="s4"><div class="wrap two">
+<div>
+<span class="num">04 · 04_gil_cpu_vs_io.py</span>
+<h2>GIL: 파이썬 코드는 한 번에 한 쓰레드만</h2>
+<p>GIL(Global Interpreter Lock)은 "파이썬 코드를 실행할 수 있는 열쇠는 하나뿐"이라는 규칙이에요. 쓰레드가 여러 개여도 계산은 열쇠를 가진 한 명만 합니다.</p>
+<p>그런데 <code>sleep</code>, 네트워크, DB 응답처럼 <b>기다리는 동안에는 열쇠를 내려놓아요.</b> 그래서 기다리는 일은 쓰레드로 겹칠 수 있고, 계산만 하는 일은 쓰레드를 늘려도 그대로입니다. 계산을 나누려면 열쇠가 각자 따로 있는 <b>프로세스</b>를 씁니다.</p>
+<table>
+<thead><tr><th>작업 종류</th><th>예</th><th>답</th></tr></thead>
+<tbody><tr><td>I/O (기다림)</td><td>파일·네트워크·DB·sleep</td><td>쓰레드 ✔</td></tr>
+<tr><td>CPU (계산)</td><td>큰 반복문, 이미지 처리</td><td>프로세스 ✔</td></tr></tbody>
+</table>
+<p class="note" style="margin-top:12px">Windows에서 ProcessPoolExecutor는 <code>if __name__ == "__main__":</code> 안에서만 써야 해요. 새 프로세스가 이 파일을 다시 import하면서 무한히 프로세스를 만들기 때문입니다.</p>
+</div>
+<div>
+<h3>4개 작업, 4개 일꾼으로 돌린 시간</h3>
+<div class="bars" id="gil"></div>
+<p class="note">CPU 숫자는 예시예요. 실제 값은 컴퓨터 코어 수에 따라 달라지니 <b>비율</b>을 보세요. 웹 서버가 DB를 기다리는 건 I/O라서, FastAPI가 <code>def</code> 함수를 쓰레드로 돌리는 게 효과가 있습니다.</p>
+</div>
+</div></section>
+
+<section class="band sec" id="s5"><div class="wrap">
+<span class="num">05 · 05_threadpool_executor.py</span>
+<h2>쓰레드 풀: 일꾼 수를 정해 두고 일을 맡긴다</h2>
+<p>쓰레드를 일마다 새로 만들지 않고, 정해진 수의 일꾼에게 일을 차례로 나눠 줍니다. 아래는 0.5초짜리 일 10개를 일꾼 3명에게 맡긴 모습이에요. 10 ÷ 3 = 4바퀴, 4 × 0.5 = <b>2.0초</b>.</p>
+<div class="tabs" id="t5"></div>
+<div class="lanes" id="l5"></div>
+<div class="readout"><div class="big" id="b5">0.00초</div><p class="note" id="n5"></p></div>
+<div class="two" style="margin-top:20px">
+<div>
+<pre>with ThreadPoolExecutor(max_workers=3) as ex:
+    f = ex.<span class="k">submit</span>(fetch, 3)  <span class="c"># 일 맡기고 '번호표'(Future) 받기</span>
+    f.<span class="k">result</span>()              <span class="c"># 결과 나올 때까지 기다렸다 받기</span></pre>
+<table class="stack">
+<thead><tr><th>방법</th><th>결과 순서</th><th>언제 쓰나</th></tr></thead>
+<tbody>
+<tr><td data-l="방법"><code>as_completed</code></td><td data-l="결과 순서">끝난 순서 (1,2,4,5 먼저 → 3이 마지막)</td><td data-l="언제 쓰나">빨리 끝난 것부터 처리하고 싶을 때</td></tr>
+<tr><td data-l="방법"><code>map</code></td><td data-l="결과 순서">맡긴 순서 그대로 (3,1,2,4,5)</td><td data-l="언제 쓰나">입력과 결과의 짝이 순서로 맞아야 할 때</td></tr>
+</tbody></table>
+</div>
+<div>
+<h3>예외는 result()에서 터진다</h3>
+<p>쓰레드 안에서 난 에러는 그 자리에서 프로그램을 죽이지 않고 Future 안에 보관돼요. <code>future.result()</code>를 부르는 순간 메인에서 다시 발생하니, 거기를 <code>try/except</code>로 감쌉니다.</p>
+<p><b>일꾼을 1000명으로 늘리면 계속 빨라질까?</b> 일이 10개면 10명 넘게는 의미가 없고, 쓰레드마다 메모리와 전환 비용이 들어요. FastAPI도 <code>def</code> 엔드포인트를 일꾼 40명짜리 풀에서 돌려서, 동시 요청이 100개면 60개는 줄 서서 기다립니다.</p>
+</div>
+</div>
+</div></section>
+
+<section class="band sec" id="sum"><div class="wrap">
+<h2>한눈에 정리</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>단원</th><th>핵심 한 줄</th><th>꼭 기억할 코드</th><th>자주 하는 실수</th></tr></thead>
+<tbody>
+<tr><td data-l="단원">01 기본</td><td data-l="핵심">start는 출발, join은 기다림</td><td data-l="코드"><code>Thread(target=f, args=(x,))</code></td><td data-l="실수">target에 괄호, join 빠뜨림</td></tr>
+<tr><td data-l="단원">02 인자·결과·데몬</td><td data-l="핵심">결과는 각자 다른 칸에, join 뒤에 읽기</td><td data-l="코드"><code>daemon=True</code>, <code>run()</code> 오버라이드</td><td data-l="실수">튜플 쉼표, run() 직접 호출</td></tr>
+<tr><td data-l="단원">03 Lock</td><td data-l="핵심">확인→수정은 한 묶음으로 잠근다</td><td data-l="코드"><code>with lock:</code></td><td data-l="실수">sleep 없으면 안전하다고 착각</td></tr>
+<tr><td data-l="단원">04 GIL</td><td data-l="핵심">기다림은 쓰레드, 계산은 프로세스</td><td data-l="코드"><code>ProcessPoolExecutor</code></td><td data-l="실수">CPU 작업에 쓰레드를 늘림</td></tr>
+<tr><td data-l="단원">05 풀</td><td data-l="핵심">일꾼 수를 정하고 Future로 결과 받기</td><td data-l="코드"><code>submit</code>, <code>result</code>, <code>as_completed</code>, <code>map</code></td><td data-l="실수">result() 밖에서 예외를 기대</td></tr>
+</tbody></table></div>
+</div></section>
+
+<section class="band sec" id="next"><div class="wrap two">
+<div>
+<h2>다음 단계: 06~08</h2>
+<p><b>06 Queue</b>: 주문 접수(생산자)가 큐에 넣고 요리사(소비자) 3명이 꺼내 가요. 쓰레드 풀이 안에서 하는 일과 같은 구조입니다. <code>task_done()</code>을 빠뜨리면 <code>join()</code>이 영원히 기다려요.</p>
+<p><b>07 FastAPI</b>: <code>def</code>는 쓰레드 풀에서(동시 5개 ≈ 1초), <code>async def</code> 안의 <code>time.sleep</code>은 MainThread를 막아요(≈ 5초). <code>await asyncio.sleep</code>은 다시 1초.</p>
+</div>
+<div>
+<p><b>08 종합 과제</b>: 재고 15개에 주문 20건. 03의 Lock + 05의 풀을 합친 문제예요. 도전 과제 힌트는 03에서 본 "Lock 범위는 꼭 필요한 만큼만"입니다. 재고 확인과 차감만 Lock 안에 두고, 오래 걸리는 결제 확인은 밖으로 빼 보세요.</p>
+<p class="note">이 페이지는 step_thread 폴더의 01~05 코드와 수업 교안을 바탕으로 정리했어요. 03 타임라인은 실제 0.01초 단위가 아니라 흐름을 보여 주려고 늘려 그린 그림입니다.</p>
+</div>
+</div></section>
+
+<script>
+{
+const S={
+  seq:{label:"순차 실행",total:3,unit:"초",note:"메인 혼자 A → B → C를 차례로. 1초씩 세 번 기다려서 3초.",lanes:[{n:"Main",s:[[0,1,"파일A","m"],[1,2,"파일B","m"],[2,3,"파일C","m"]]}]},
+  thr:{label:"쓰레드 3개",total:3,unit:"초",note:"메인은 쓰레드 셋을 출발시키고 join으로 기다림. 셋이 동시에 기다리니 1초면 끝.",lanes:[{n:"Main",s:[[0,.06,"","m"],[.06,1,"join 대기","z"]]},{n:"worker-A",s:[[0,1,"파일A","w"]]},{n:"worker-B",s:[[.02,1,"파일B","w"]]},{n:"worker-C",s:[[.04,1,"파일C","w"]]}],end:1},
+  nj:{label:"join 없이",total:1,unit:"초",note:"메인은 출발만 시키고 바로 '할 일 끝!'을 출력. worker-D는 그 뒤 0.5초에 완료.",lanes:[{n:"Main",s:[[0,.08,"할 일 끝!","m"]]},{n:"worker-D",s:[[0,.5,"파일D","w"]]}],end:.5},
+  p3:{label:"max_workers=3",total:2.5,unit:"초",note:"일꾼 3명이 10개를 나눠서 4바퀴. 마지막 1개는 혼자 처리.",lanes:[0,1,2].map(w=>({n:"pool_"+w,s:[0,1,2,3].filter(r=>r*3+w<10).map(r=>[r*.5,r*.5+.48,"일"+(r*3+w+1),"w"])})),end:2},
+  p10:{label:"max_workers=10",total:2.5,unit:"초",note:"일 10개에 일꾼 10명이면 한 바퀴. 0.5초. 일보다 일꾼이 많아지면 더는 안 빨라져요.",lanes:Array.from({length:10},(_,i)=>({n:"pool_"+i,s:[[0,.48,"일"+(i+1),"w"]]})),end:.5},
+  un:{label:"Lock 없음",total:12,unit:"",note:"다섯 명 모두 잔액 100원을 먼저 확인 → 모두 출금 성공 → 잔액 -400원.",lanes:[0,1,2,3,4].map(i=>({n:"고객"+(i+1),s:[[i*.15,i*.15+1,"확인 100","w"],[i*.15+1,i*.15+8,"처리 중","z"],[i*.15+8,i*.15+9,"-100","x"]]})),bal:[0,1,2,3,4].map(i=>[i*.15+9,100-100*(i+1)]),end:9.6},
+  lk:{label:"Lock 사용",total:12,unit:"",note:"고객1이 Lock을 쥐는 동안 나머지는 대기. 차례가 오면 잔액 0원을 보고 실패.",lanes:[{n:"고객1",s:[[0,1,"확인 100","w"],[1,8,"처리 중","z"],[8,9,"-100","x"]]}].concat([1,2,3,4].map(i=>({n:"고객"+(i+1),s:[[0,9+(i-1)*.7,"Lock 대기","z"],[9+(i-1)*.7,9.7+(i-1)*.7,"실패","ok"]]}))),bal:[[9,0]],end:11.8}
+};
+function build(tid,lid,bid,nid,keys,fmt){
+  const tabs=document.getElementById(tid),box=document.getElementById(lid),big=document.getElementById(bid),nt=document.getElementById(nid);
+  let cur=keys[0],raf=0;
+  tabs.innerHTML=keys.map(k=>`<button type="button" data-k="${k}" aria-pressed="${k===cur}">${S[k].label}</button>`).join("")+`<button type="button" class="play">▶ 재생</button>`;
+  function render(){
+    const sc=S[cur],T=sc.total,step=T<=3?.5:T<=3?.5:2;
+    const ticks=[];for(let t=0;t<=T+1e-9;t+=sc.unit?.5:2)ticks.push(t);
+    box.innerHTML=sc.lanes.map(l=>`<div class="lane"><div class="nm">${l.n}</div><div class="track">${l.s.map(s=>`<div class="seg ${s[3]}" data-s="${s[0]}" data-e="${s[1]}" style="left:${s[0]/T*100}%;width:${Math.max(s[1]-s[0],.03)/T*100}%">${s[2]}</div>`).join("")}</div></div>`).join("")+
+      `<div class="axis"><div></div><div class="ticks">${sc.unit?ticks.map(t=>`<span style="left:${t/T*100}%">${t}${sc.unit}</span>`).join(""):`<span style="left:0;transform:none">시간 →</span>`}</div></div><div class="head" id="${lid}h"></div>`;
+    nt.textContent=sc.note;
+    tabs.querySelectorAll("[data-k]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.k===cur));
+    show(sc.end??T);
+  }
+  function show(t){
+    const sc=S[cur],T=sc.total,tr=box.querySelector(".track"),h=document.getElementById(lid+"h");
+    box.querySelectorAll(".seg").forEach(s=>s.classList.toggle("on",+s.dataset.s<=t));
+    if(tr&&h){const bx=box.getBoundingClientRect(),r=tr.getBoundingClientRect();h.style.left=(r.left-bx.left+r.width*Math.min(t,T)/T)+"px"}
+    big.textContent=fmt(sc,t);
+  }
+  function play(){
+    cancelAnimationFrame(raf);const sc=S[cur],end=sc.end??sc.total,dur=Math.min(4000,Math.max(1500,end*1000/(sc.unit?1:3))),t0=performance.now();
+    const still=matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if(still){show(end);return}
+    const f=n=>{const p=Math.min(1,(n-t0)/dur);show(end*p);if(p<1)raf=requestAnimationFrame(f)};raf=requestAnimationFrame(f);
+  }
+  tabs.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;if(b.classList.contains("play")){play();return}cancelAnimationFrame(raf);cur=b.dataset.k;render();play()});
+  const ro=new ResizeObserver(()=>show(S[cur].end??S[cur].total));ro.observe(box);
+  render();
+}
+const sec=(sc,t)=>Math.min(t,sc.end??sc.total).toFixed(2)+"초";
+build("t1","l1","b1","n1",["seq","thr","nj"],sec);
+build("t5","l5","b5","n5",["p3","p10"],sec);
+build("t3","l3","b3","n3",["un","lk"],(sc,t)=>{let b=100;for(const [at,v] of sc.bal)if(t>=at)b=v;return "잔액 "+b+"원"});
+const G=[["I/O 순차",2.0,"slow"],["I/O 쓰레드",0.5,"fast"],["CPU 순차",2.4,"slow"],["CPU 쓰레드",2.4,"slow"],["CPU 프로세스",0.7,"fast"]];
+const mx=Math.max(...G.map(g=>g[1]));
+document.getElementById("gil").innerHTML=G.map(g=>`<div class="row ${g[2]}"><div>${g[0]}</div><div><div class="bar" style="width:${g[1]/mx*100}%"></div></div><div class="v">${g[1].toFixed(1)}초</div></div>`).join("");
+}
+</script>
+</body>
+</html>
