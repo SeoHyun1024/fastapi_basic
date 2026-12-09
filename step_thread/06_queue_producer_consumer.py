@@ -11,7 +11,7 @@ import queue
 import threading
 import time
 
-orders: queue.Queue = queue.Queue()     # 내부에 Lock이 있어 여러 쓰레드가 안전하게 사용
+orders: queue.Queue = queue.Queue()  # 내부에 Lock이 있어 여러 쓰레드가 안전하게 사용
 done_log = []
 log_lock = threading.Lock()
 
@@ -27,24 +27,45 @@ def cook() -> None:
         #   ④ with log_lock: done_log.append((order, name))
         #   ⑤ print(f"  🍳 {name}: {order} 완료")
         #   ⑥ orders.task_done()            ← "하나 처리 끝" 알림 (빠뜨리면 join이 영원히 대기!)
-        break   # ← TODO 1을 작성한 뒤 이 줄을 지우세요
+        break  # ← TODO 1을 작성한 뒤 이 줄을 지우세요
+        order = orders.get()
+        if order is None:
+            orders.task_done()
+            break
+        time.sleep(0.3)
+        with log_lock:
+            done_log.append((order, name))
+        print(f"  🍳 {name}: {order} 완료")
+        orders.task_done()
 
 
 def take_orders() -> None:
     """생산자"""
     # TODO 2: "주문1" ~ "주문9" 를 orders.put() 으로 넣고 접수 메시지 출력
-    pass
+    for i in range(1, 10):
+        order = f"주문{i}"
+        orders.put(order)
+        print(f"  📝 접수: {order}")
 
 
 start = time.perf_counter()
 # TODO 3: 요리사 쓰레드 3개 생성 (name="요리사1"~"요리사3") 후 start
 chefs = []
+for i in range(1, 4):
+    chef = threading.Thread(target=cook, name=f"요리사{i}")
+    chef.start()
+    chefs.append(chef)
 
 take_orders()
 # TODO 4:
 #   ① orders.join()                       ← 넣은 주문이 모두 task_done 될 때까지 대기
 #   ② 요리사 수만큼 orders.put(None)       ← 종료 신호
 #   ③ 모든 요리사 join()
+orders.join()
+for _ in range(len(chefs)):
+    orders.put(None)
+for chef in chefs:
+    chef.join()
 
 print(f"\n  처리한 주문 {len(done_log)}개  ⏱ {time.perf_counter() - start:.2f}초")
 
@@ -52,7 +73,15 @@ print(f"\n  처리한 주문 {len(done_log)}개  ⏱ {time.perf_counter() - star
 # ---------------------------------------------------------------------
 # 🤔 생각해 보기
 #   1) ⑥ task_done()을 빠뜨리면 어떻게 될까?
+#       task_done()은 join()이 "모든 작업이 끝났다"를 알 수 있게 해주는 신호다. 빠뜨리면 join()이 영원히 대기한다.
 #   2) 종료 신호(None)를 요리사 수보다 적게 넣으면?
+#    cook()에서 orders.get()이 None을 받을 때까지 무한 대기한다. 종료 신호는 요리사 수만큼 넣어야 한다.
 #   3) FastAPI의 쓰레드 풀도 내부적으로 "일을 넣고 → 일꾼이 꺼내 가는" 구조다.
 #      ThreadPoolExecutor와 이 예제의 공통점은?
+#   둘 다 "작업 큐 + 미리 띄워 둔 일꾼 쓰레드" 구조다.
+#   - executor.submit() = orders.put()   (일을 큐에 넣음)
+#   - 풀의 워커 쓰레드  = cook()          (큐에서 꺼내 처리, 비어 있으면 대기)
+#   - shutdown()        = None 종료 신호  (ThreadPoolExecutor도 종료 시 큐에 None을 넣어 워커를 깨운다)
+#   ThreadPoolExecutor는 내부에 queue.SimpleQueue를 쓰고,
+#   FastAPI(AnyIO)도 워커 쓰레드마다 queue.Queue를 두고 일을 넘겨준다.
 # ---------------------------------------------------------------------
